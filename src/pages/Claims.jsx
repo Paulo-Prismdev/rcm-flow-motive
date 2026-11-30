@@ -308,6 +308,9 @@ export default function ClaimsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const consumedIdRef = useRef(null);
+  // A claim opened from another page (the Financials page passes from=Invoicing):
+  // closing it goes back to that page rather than to the claims list.
+  const returnToRef = useRef(null);
   const [openSection, setOpenSection] = useState('status');
   useEffect(() => {
     const urlParams = new URLSearchParams(location.search);
@@ -318,6 +321,7 @@ export default function ClaimsPage() {
         consumedIdRef.current = claimId;
         // A link from the Invoicing page opens the claim on its Financials.
         if (urlParams.get('section') === 'financials') setOpenSection('financials');
+        returnToRef.current = urlParams.get('from') || null;
         setSelectedClaim(claim);
         navigate(location.pathname, { replace: true });
       }
@@ -475,6 +479,11 @@ export default function ClaimsPage() {
       claimPushed.current = false;
       setSelectedClaim(null);
       setOpenSection('status');
+      // Opened from another page: one more step back lands on it, not the list.
+      if (returnToRef.current) {
+        returnToRef.current = null;
+        navigate(-1);
+      }
     }
     prevUrlClaimId.current = urlClaimId;
      
@@ -485,7 +494,10 @@ export default function ClaimsPage() {
     const params = new URLSearchParams(location.search);
     if (claimPushed.current) {
       claimPushed.current = false;
-      navigate(params.get('section') ? -2 : -1);
+      // Opened from another page, the claims list's own step sits between: skip it too.
+      const fromPage = !!returnToRef.current;
+      returnToRef.current = null;
+      navigate(-((params.get('section') ? 2 : 1) + (fromPage ? 1 : 0)));
     } else {
       params.delete('claim');
       params.delete('section');
