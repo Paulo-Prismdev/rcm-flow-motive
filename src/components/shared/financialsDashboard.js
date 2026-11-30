@@ -19,6 +19,7 @@ import {
 } from './invoiceChecklist';
 import { bandFor, daysSince, isEarlyHireFee, releaseDate } from './invoicingQueue';
 import { jobProfit } from '@/components/financials/jobProfit';
+import { buildFinancialFlow } from '@/components/claims/financials/financialSteps';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const ignored = (claim) => !claim || claim.draft === true || claim.secondary_status === 'Cancelled';
@@ -150,8 +151,8 @@ export function buildLedger(read = [], now = new Date()) {
     const funding = fundingFor(claim, summary);
     for (const { item, state } of summary.rows) {
       if (isInvoiceDocument(item) || isRecommendedItem(item) || state.notApplicable) continue;
-      const started = !!(state.date || state.paid || state.requested || state.requestedAt);
-      if (!started && !released && !isEarlyHireFee(item)) continue;
+      // Only jobs returned to the client (or salvage collected) are counted.
+      if (!released) continue;
       const stage = state.paid ? 'paid' : state.date ? 'invoiced' : (state.requested || state.requestedAt) ? 'requested' : 'not_raised';
       const since = state.paid ? state.paidDate : (state.date || state.requestedAt || released || '');
       const amount = state.awaiting ? 0 : round2(state.amount);
@@ -237,12 +238,68 @@ export function buildLedgerCsv(rows = []) {
   return [head.map(esc).join(','), ...lines].join('\n');
 }
 
-/** Every claim read once: its invoice rows, worked out the way its Financials does. */
+/**
+ * Every claim read once: its invoice rows, worked out the way its Financials does.
+ * The Financials page only takes jobs that have been returned to the client (or, on
+ * a total loss, whose salvage has been collected): before that nothing is due yet.
+ */
 export function readClaims(claims = []) {
   return claims.filter((c) => !ignored(c)).map((claim) => {
-    const summary = computeInvoiceSummary(claim, claimInvoiceContext(claim), claimCopyOnFile(claim));
-    return { claim, summary };
+    const ctx = claimInvoiceContext(claim);
+    const summary = computeInvoiceSummary(claim, ctx, claimCopyOnFile(claim));
+    return { claim, ctx, summary };
   });
+}
+
+/** Whether the job has left our hands — returned to the client or salvage collected. */
+export const isReturned = (claim) => !!releaseDate(claim);
+
+/* ── Jobs by stage: where each returned job's invoicing has got to ── */
+
+/** The stages a returned job goes through, as its own Financials tab names its steps. */
+export const JOB_STAGES = [
+  { key: 'closeout', label: 'Awaiting close-out documents', short: 'Close-out docs', hint: "The repairer's final invoice, the Final Authority and the rest of the close-out paperwork still to come in." },
+  { key: 'figures', label: 'Figures to check', short: 'Figures', hint: 'The job figures our invoices are worked out from still need checking and confirming.' },
+  { key: 'raise', label: 'Our invoices to raise', short: 'Invoices out', hint: 'Invoices we need to raise (or have asked accounts to raise) and have no copy of yet.' },
+  { key: 'collect', label: 'Awaiting invoices in', short: 'Invoices in', hint: 'Invoices we are waiting to receive — referrers, repairers and others.' },
+  { key: 'payments', label: 'Awaiting payment', short: 'Payments', hint: 'Everything is invoiced — waiting for money to come in or go out.' },
+  { key: 'complete', label: 'Complete', short: 'Complete', hint: 'Every invoice raised, received and paid.' },
+];
+
+/**
+ * Each returned job at the stage its own Financials tab shows it on, with what that
+ * stage is waiting on and the money still outstanding on the job each way.
+ */
+export function buildJobStages(read = [], now = new Date()) {
+  const jobs = [];
+  for (const { claim, ctx, summary } of read) {
+    const returned = releaseDate(claim);
+    if (!returned) continue;
+    let flow;
+    try { flow = buildFinancialFlow(summary, ctx, claim); } catch { continue; }
+    const firstOpen = flow.steps.find((s) => !s.done);
+    const stage = flow.allDone ? 'complete' : (flow.current || firstOpen?.key || 'payments');
+    const step = flow.steps.find((s) => s.key === stage);
+    let owedToUs = 0;
+    let weOwe = 0;
+    for (const { item, state } of summary.rows) {
+      if (isInvoiceDocument(item) || isRecommendedItem(item) || state.notApplicable || state.paid || state.awaiting) continue;
+      if (item.direction === 'out') owedToUs += state.amount || 0;
+      else weOwe += state.amount || 0;
+    }
+    jobs.push({
+      ...claimRef(claim),
+      stage,
+      returned: String(returned).slice(0, 10),
+      days: daysSince(returned, now) ?? 0,
+      waitingOn: stage === 'complete' ? [] : (step?.pendingLabels || []),
+      heldOver: flow.stillWaitingOn || [],
+      owedToUs: round2(owedToUs),
+      weOwe: round2(weOwe),
+      claimType: claim.claim_type || '',
+    });
+  }
+  return jobs;
 }
 
 /**
@@ -254,8 +311,8 @@ export function readClaims(claims = []) {
 export function buildJobProfits(read = []) {
   const jobs = [];
   for (const { claim, summary } of read) {
+    if (!releaseDate(claim)) continue;
     const date = claim.invoice_sent_date || releaseDate(claim);
-    if (!date) continue;
     const p = jobProfit(summary);
     if (!p.hasAny) continue;
     jobs.push({
