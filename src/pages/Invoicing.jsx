@@ -5,11 +5,10 @@ import { createPageUrl } from '@/utils';
 import useInvoicingData from '@/components/invoicing/useInvoicingData';
 import QueueTiles from '@/components/invoicing/QueueTiles';
 import AgedInvoices from '@/components/invoicing/AgedInvoices';
-import HeadlineStrip from '@/components/invoicing/HeadlineStrip';
 import ProfitPanel from '@/components/invoicing/ProfitPanel';
-import StillToComeIn from '@/components/invoicing/StillToComeIn';
+import MoneyLedger from '@/components/invoicing/MoneyLedger';
 import PaidInOut from '@/components/invoicing/PaidInOut';
-import { buildJobProfits, buildPayments, buildStillToComeIn, readClaims } from '@/components/shared/financialsDashboard';
+import { buildJobProfits, buildLedger, buildPayments, readClaims } from '@/components/shared/financialsDashboard';
 import {
   agedTotals,
   buildAgedInvoices,
@@ -41,7 +40,7 @@ export default function Invoicing() {
   // Each claim's invoices read once, the way its own Financials reads them.
   const read = useMemo(() => readClaims(tracked), [tracked]);
   const jobProfits = useMemo(() => buildJobProfits(read), [read]);
-  const toComeIn = useMemo(() => buildStillToComeIn(read), [read]);
+  const ledger = useMemo(() => buildLedger(read), [read]);
   const payments = useMemo(() => buildPayments(read), [read]);
 
   const openClaim = (claimId) =>
@@ -64,16 +63,9 @@ export default function Invoicing() {
         </div>
       ) : (
         <>
-          <HeadlineStrip
-            owedToUs={owedToUs.total}
-            weOwe={weOwe.total}
-            overdue={owedToUs.overdue}
-            actions={actions}
-          />
-
           <section className="space-y-2">
-            <h2 className="text-[15px] font-semibold text-foreground">Profit for RCM</h2>
-            <ProfitPanel jobs={jobProfits} onOpen={openClaim} />
+            <h2 className="text-[15px] font-semibold text-foreground">Money in &amp; out — who owes what</h2>
+            <MoneyLedger rows={ledger} onOpen={openClaim} />
           </section>
 
           <section className="space-y-2">
@@ -82,19 +74,19 @@ export default function Invoicing() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-[15px] font-semibold text-foreground">Aged invoices</h2>
+            <h2 className="text-[15px] font-semibold text-foreground">Invoiced and unpaid, by age</h2>
+            <p className="text-xs text-muted-foreground -mt-1">For chasing: invoices already sent or received and not yet paid, by how old they are.</p>
             <AgedInvoices owedToUs={aged.owedToUs} weOwe={aged.weOwe} onOpen={openClaim} />
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-[15px] font-semibold text-foreground">Invoices still to come in</h2>
-            <p className="text-xs text-muted-foreground -mt-1">Invoices we're due to receive on finished jobs and haven't yet, by who they're from.</p>
-            <StillToComeIn rows={toComeIn} onOpen={openClaim} />
           </section>
 
           <section className="space-y-2">
             <h2 className="text-[15px] font-semibold text-foreground">Paid in &amp; out</h2>
             <PaidInOut payments={payments} onOpen={openClaim} />
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-[15px] font-semibold text-foreground">Profit for RCM</h2>
+            <ProfitPanel jobs={jobProfits} onOpen={openClaim} />
           </section>
         </>
       )}
