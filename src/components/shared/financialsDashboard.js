@@ -96,10 +96,58 @@ export const LEDGER_STAGES = {
  * invoice it is due is here. Amounts are the invoice's own figure where it has one,
  * else what the claim works it out at (inc VAT, as it is paid).
  */
+// A referrer is paid out of what RCM earns on the job: our referral invoice to the
+// repairer, the repair commission on a credit repair job, or our invoice to the
+// client on a private one. Their invoice is only payable once that has been paid.
+const REFERRER_KEYS = ['referrer_invoice_in', 'second_referrer_invoice_in'];
+const FUNDING_KEYS = ['referral_invoice_out', 'cr_repair_commission', 'client_invoice_out'];
+
+/** RCM's own income invoices on the job that pay for its referrers. */
+function fundingFor(claim, summary) {
+  return summary.rows
+    .filter(({ item, state }) => FUNDING_KEYS.includes(item.key) && !state.notApplicable && (state.amount > 0 || state.awaiting))
+    .map(({ item, state }) => ({
+      label: item.label,
+      party: invoicePartyName(claim, item) || '',
+      paid: !!state.paid,
+      invoiced: !!state.date,
+      amount: round2(state.amount),
+    }));
+}
+
+/**
+ * Whether an invoice we owe can be paid now. A referrer's waits for the job's own
+ * income to be paid in; anything else is payable once its invoice is in.
+ *   payable          — pay it now
+ *   awaiting_invoice — the money it is paid from is in; their invoice isn't yet
+ *   waiting_funds    — not payable until the repairer (or client) pays us
+ */
+function payState(item, state, funding) {
+  if (item.direction !== 'in' || state.paid) return { payState: null, waitingOn: '' };
+  const received = !!state.date;
+  if (REFERRER_KEYS.includes(item.key) && funding.length) {
+    const unpaid = funding.filter((f) => !f.paid);
+    if (unpaid.length) {
+      const f = unpaid[0];
+      return {
+        payState: 'waiting_funds',
+        waitingOn: `Waiting for ${f.party || 'payment'} to pay our ${f.label}${f.amount ? ` (${fmt(f.amount)})` : ''}${f.invoiced ? '' : ' — not invoiced yet'}`,
+      };
+    }
+    return received
+      ? { payState: 'payable', waitingOn: '' }
+      : { payState: 'awaiting_invoice', waitingOn: `${funding.map((f) => f.party).filter(Boolean).join(', ') || 'The job'} has paid us — waiting for their invoice` };
+  }
+  return received ? { payState: 'payable', waitingOn: '' } : { payState: null, waitingOn: '' };
+}
+
+const fmt = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export function buildLedger(read = [], now = new Date()) {
   const rows = [];
   for (const { claim, summary } of read) {
     const released = releaseDate(claim);
+    const funding = fundingFor(claim, summary);
     for (const { item, state } of summary.rows) {
       if (isInvoiceDocument(item) || isRecommendedItem(item) || state.notApplicable) continue;
       const started = !!(state.date || state.paid || state.requested || state.requestedAt);
@@ -123,6 +171,7 @@ export function buildLedger(read = [], now = new Date()) {
         since: since ? String(since).slice(0, 10) : '',
         days: since ? (daysSince(since, now) ?? 0) : null,
         claimType: claim.claim_type || '',
+        ...payState(item, state, funding),
       });
     }
   }
@@ -140,6 +189,11 @@ export function ledgerTotals(rows = []) {
     requested: sum(open.filter((r) => r.stage === 'requested')),
     invoiced: sum(open.filter((r) => r.stage === 'invoiced')),
     unpriced: open.filter((r) => r.unknownAmount).length,
+    // What we owe: what can be paid today, and what is waiting on money coming in first.
+    payableNow: sum(open.filter((r) => r.payState === 'payable')),
+    payableCount: open.filter((r) => r.payState === 'payable').length,
+    waitingFunds: sum(open.filter((r) => r.payState === 'waiting_funds')),
+    awaitingInvoice: sum(open.filter((r) => r.payState === 'awaiting_invoice')),
   };
 }
 
@@ -173,11 +227,12 @@ export function groupLedger(rows = []) {
 /** The ledger as a spreadsheet, for accounts. */
 export function buildLedgerCsv(rows = []) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Direction', 'Party type', 'Party', 'Invoice', 'Invoice no.', 'Stage', 'Amount', 'Since', 'Days', 'Reg', 'Job', 'Client'];
+  const head = ['Direction', 'Party type', 'Party', 'Invoice', 'Invoice no.', 'Stage', 'Payable?', 'Amount', 'Since', 'Days', 'Reg', 'Job', 'Client'];
+  const payWords = { payable: 'Payable now', awaiting_invoice: 'Funds in - awaiting their invoice', waiting_funds: 'Not yet - waiting for payment in' };
   const typeLabel = Object.fromEntries(PARTY_TYPES.map((t) => [t.key, t.label]));
   const lines = rows.map((r) => [
     r.direction === 'out' ? 'Owed to RCM' : 'RCM owes', typeLabel[r.partyType], r.party, r.invoice, r.invoiceNumber,
-    r.stageLabel, r.unknownAmount ? 'Not worked out yet' : r.amount.toFixed(2), r.since, r.days ?? '', r.reg, r.jobNumber, r.client,
+    r.stageLabel, payWords[r.payState] || '', r.unknownAmount ? 'Not worked out yet' : r.amount.toFixed(2), r.since, r.days ?? '', r.reg, r.jobNumber, r.client,
   ].map(esc).join(','));
   return [head.map(esc).join(','), ...lines].join('\n');
 }
