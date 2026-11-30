@@ -43,8 +43,9 @@ export default function Invoicing() {
   const openClaim = (claimId) =>
     navigate(`${createPageUrl('Claims')}?id=${claimId}&section=financials`);
 
+  // The app's main area doesn't scroll itself: a long page scrolls inside its own box.
   return (
-    <div className="p-3 lg:p-0 space-y-4">
+    <div className="h-full min-h-0 overflow-y-auto overscroll-contain p-3 pb-8 lg:p-0 lg:pr-1 lg:pb-6 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
       <PageHeader
         title="Financials"
         subtitle={isLoading ? 'Reading the invoices…' : `${actions} action${actions === 1 ? '' : 's'} waiting across every claim`}
