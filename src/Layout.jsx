@@ -67,7 +67,7 @@ const allDepartments = [
 { name: "Parts", url: createPageUrl("Parts"), icon: Package, permission: "Parts" },
 { name: "Tyre requests", url: createPageUrl("TyreRequests"), icon: CircleDot, permission: "Parts" },
 
-{ name: "Invoicing", url: createPageUrl("Invoicing"), icon: Receipt, permission: "Invoicing" },
+{ name: "Financials", url: createPageUrl("Invoicing"), icon: Receipt, permission: "Invoicing" },
 { name: "Reports", url: createPageUrl("Reports"), icon: BarChart3, permission: "Reports", overlayPage: "Reports" },
 { name: "Map", url: createPageUrl("BodyshopMap"), icon: MapPin, permission: "Map", overlayPage: "BodyshopMap" }];
 

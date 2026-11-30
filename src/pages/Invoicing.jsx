@@ -6,6 +6,10 @@ import useInvoicingData from '@/components/invoicing/useInvoicingData';
 import QueueTiles from '@/components/invoicing/QueueTiles';
 import AgedInvoices from '@/components/invoicing/AgedInvoices';
 import HeadlineStrip from '@/components/invoicing/HeadlineStrip';
+import ProfitPanel from '@/components/invoicing/ProfitPanel';
+import StillToComeIn from '@/components/invoicing/StillToComeIn';
+import PaidInOut from '@/components/invoicing/PaidInOut';
+import { buildJobProfits, buildPayments, buildStillToComeIn, readClaims } from '@/components/shared/financialsDashboard';
 import {
   agedTotals,
   buildAgedInvoices,
@@ -14,7 +18,8 @@ import {
 } from '@/components/shared/invoicingQueue';
 
 /**
- * Invoicing — everything outstanding across every claim in one place: the headline
+ * Financials (the Invoicing page) — profit for RCM across finished jobs, then
+ * everything outstanding across every claim in one place: the headline
  * figures, the day's actions as tiles, and the aged invoices we are owed and owe
  * below. Every line is read from the claim's own Financials, so it always matches
  * the claim it opens. Claims invoiced before the tracking start date set in
@@ -33,6 +38,11 @@ export default function Invoicing() {
   const owedToUs = useMemo(() => agedTotals(aged.owedToUs), [aged]);
   const weOwe = useMemo(() => agedTotals(aged.weOwe), [aged]);
   const actions = queues.reduce((sum, section) => sum + section.count, 0);
+  // Each claim's invoices read once, the way its own Financials reads them.
+  const read = useMemo(() => readClaims(tracked), [tracked]);
+  const jobProfits = useMemo(() => buildJobProfits(read), [read]);
+  const toComeIn = useMemo(() => buildStillToComeIn(read), [read]);
+  const payments = useMemo(() => buildPayments(read), [read]);
 
   const openClaim = (claimId) =>
     navigate(`${createPageUrl('Claims')}?id=${claimId}&section=financials`);
@@ -40,7 +50,7 @@ export default function Invoicing() {
   return (
     <div className="p-3 lg:p-0 space-y-4">
       <PageHeader
-        title="Invoicing"
+        title="Financials"
         subtitle={isLoading ? 'Reading the invoices…' : `${actions} action${actions === 1 ? '' : 's'} waiting across every claim`}
       />
 
@@ -62,6 +72,11 @@ export default function Invoicing() {
           />
 
           <section className="space-y-2">
+            <h2 className="text-[15px] font-semibold text-foreground">Profit for RCM</h2>
+            <ProfitPanel jobs={jobProfits} onOpen={openClaim} />
+          </section>
+
+          <section className="space-y-2">
             <h2 className="text-[15px] font-semibold text-foreground">Today's actions</h2>
             <QueueTiles sections={queues} onOpen={openClaim} />
           </section>
@@ -69,6 +84,17 @@ export default function Invoicing() {
           <section className="space-y-2">
             <h2 className="text-[15px] font-semibold text-foreground">Aged invoices</h2>
             <AgedInvoices owedToUs={aged.owedToUs} weOwe={aged.weOwe} onOpen={openClaim} />
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-[15px] font-semibold text-foreground">Invoices still to come in</h2>
+            <p className="text-xs text-muted-foreground -mt-1">Invoices we're due to receive on finished jobs and haven't yet, by who they're from.</p>
+            <StillToComeIn rows={toComeIn} onOpen={openClaim} />
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-[15px] font-semibold text-foreground">Paid in &amp; out</h2>
+            <PaidInOut payments={payments} onOpen={openClaim} />
           </section>
         </>
       )}
