@@ -10,7 +10,6 @@ import MoneyLedger from '@/components/invoicing/MoneyLedger';
 import PaidInOut from '@/components/invoicing/PaidInOut';
 import { buildJobProfits, buildLedger, buildPayments, readClaims } from '@/components/shared/financialsDashboard';
 import {
-  agedTotals,
   buildAgedInvoices,
   buildInvoicingQueues,
   isBeforeTracking,
@@ -34,8 +33,6 @@ export default function Invoicing() {
   );
   const queues = useMemo(() => buildInvoicingQueues(tracked, thresholds), [tracked, thresholds]);
   const aged = useMemo(() => buildAgedInvoices(tracked), [tracked]);
-  const owedToUs = useMemo(() => agedTotals(aged.owedToUs), [aged]);
-  const weOwe = useMemo(() => agedTotals(aged.weOwe), [aged]);
   const actions = queues.reduce((sum, section) => sum + section.count, 0);
   // Each claim's invoices read once, the way its own Financials reads them.
   const read = useMemo(() => readClaims(tracked), [tracked]);
