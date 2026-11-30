@@ -28,10 +28,23 @@ function Side({ title, totals, tone, active, onClick, outWord }) {
       <p className="text-xs font-semibold text-muted-foreground">{title}</p>
       <p className={`text-2xl font-bold tabular-nums leading-tight mt-0.5 ${tone}`}>{fmtGBP(totals.total)}</p>
       <p className="text-xs text-muted-foreground mt-0.5">{totals.count} invoice{totals.count === 1 ? '' : 's'} outstanding</p>
+      {!outWord && (
+        <div className="mt-2.5 rounded-lg bg-success-bg px-2.5 py-2">
+          <p className="text-[11px] font-semibold text-success-fg">Payable now</p>
+          <p className="text-lg font-bold tabular-nums text-success-fg leading-tight">{fmtGBP(totals.payableNow)}</p>
+          <p className="text-[11px] text-success-fg/80">{totals.payableCount} invoice{totals.payableCount === 1 ? '' : 's'} received with the money already in</p>
+        </div>
+      )}
       <dl className="mt-2.5 space-y-1 text-xs">
         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{outWord ? 'Not invoiced yet' : 'Not received yet'}</dt><dd className="font-semibold tabular-nums">{fmtGBP(totals.notRaised)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Requested</dt><dd className="font-semibold tabular-nums">{fmtGBP(totals.requested)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{outWord ? 'Invoiced, awaiting payment' : 'Received, still to pay'}</dt><dd className="font-semibold tabular-nums">{fmtGBP(totals.invoiced)}</dd></div>
+        {!outWord && (
+          <>
+            <div className="flex justify-between gap-2 pt-1 border-t border-border"><dt className="text-muted-foreground">Not payable yet — waiting for payment in</dt><dd className="font-semibold tabular-nums">{fmtGBP(totals.waitingFunds)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Money in, waiting for their invoice</dt><dd className="font-semibold tabular-nums">{fmtGBP(totals.awaitingInvoice)}</dd></div>
+          </>
+        )}
       </dl>
       {totals.unpriced > 0 && <p className="text-[11px] text-muted-foreground mt-2">+ {totals.unpriced} not worked out yet (job figures still missing)</p>}
     </button>
@@ -55,9 +68,13 @@ function PartyRow({ group, onOpen }) {
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-semibold">{row.invoice}{row.invoiceNumber ? ` · ${row.invoiceNumber}` : ''}</span>
               <span className={`text-[11px] font-medium px-1.5 rounded ${STAGE_CHIP[row.stage]}`}>{row.stageLabel}</span>
+              {row.payState === 'payable' && <span className="text-[11px] font-semibold px-1.5 rounded bg-success text-on-solid">Payable now</span>}
+              {row.payState === 'waiting_funds' && <span className="text-[11px] font-medium px-1.5 rounded bg-danger-bg text-danger-fg">Not payable yet</span>}
+              {row.payState === 'awaiting_invoice' && <span className="text-[11px] font-medium px-1.5 rounded bg-info-bg text-info-fg">Money in — need their invoice</span>}
               {row.archived && <ArchivedTag />}
             </span>
             <span className="block text-xs text-muted-foreground truncate mt-0.5">{[row.reg, row.jobNumber, row.client].filter(Boolean).join(' · ')}</span>
+            {row.waitingOn && <span className={`block text-xs mt-0.5 ${row.payState === 'waiting_funds' ? 'text-danger-fg' : 'text-info-fg'}`}>{row.waitingOn}</span>}
             {row.since && (
               <span className="block text-xs text-muted-foreground mt-0.5">
                 {row.stage === 'paid' ? 'Paid' : row.stage === 'invoiced' ? (row.direction === 'out' ? 'Invoiced' : 'Received') : row.stage === 'requested' ? 'Requested' : 'Due since'} {formatInvoiceDay(row.since)}{row.stage !== 'paid' && row.days !== null ? ` · ${waitingLabel(row.days)}` : ''}
@@ -90,6 +107,8 @@ function TypeGroup({ type, onOpen, startOpen }) {
 
 const STAGE_FILTERS = [
   { key: 'open', label: 'All outstanding' },
+  { key: 'payable', label: 'Payable now' },
+  { key: 'waiting_funds', label: 'Not payable yet' },
   { key: 'not_raised', label: 'Not invoiced / received yet' },
   { key: 'requested', label: 'Requested' },
   { key: 'invoiced', label: 'Invoiced, unpaid' },
@@ -114,7 +133,9 @@ export default function MoneyLedger({ rows = [], onOpen }) {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => (side === 'all' || r.direction === side)
-      && (stage === 'open' ? r.stage !== 'paid' : r.stage === stage)
+      && (stage === 'open' ? r.stage !== 'paid'
+        : stage === 'payable' || stage === 'waiting_funds' ? r.payState === stage
+          : r.stage === stage)
       && (!q || [r.party, r.reg, r.jobNumber, r.client, r.invoiceNumber].some((v) => String(v || '').toLowerCase().includes(q))));
   }, [rows, side, stage, search]);
   const groups = useMemo(() => groupLedger(filtered), [filtered]);
@@ -169,7 +190,7 @@ export default function MoneyLedger({ rows = [], onOpen }) {
           : groups.map((t) => <TypeGroup key={t.key} type={t} onOpen={onOpen} startOpen={groups.length <= 3} />)}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Amounts inc VAT, as they are paid. "Not invoiced yet" is worked out from the job's figures and only counted once the vehicle is back (or the hire has started). Tap any invoice to open its claim.
+        A referrer's invoice is payable only once RCM has been paid on that job (our referral invoice to the repairer, the repair commission, or the client's invoice); anything else we owe is payable once its invoice is in. Amounts inc VAT, as they are paid. "Not invoiced yet" is worked out from the job's figures and only counted once the vehicle is back (or the hire has started). Tap any invoice to open its claim.
       </p>
     </div>
   );
