@@ -17,14 +17,9 @@ const STAGE_CHIP = {
 
 const money = (row) => (row.unknownAmount ? 'Not worked out yet' : fmtGBP(row.amount));
 
-function Side({ title, totals, tone, active, onClick, outWord }) {
+function Side({ title, totals, tone, outWord }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`text-left rounded-xl border p-4 transition-colors ${active ? 'border-primary ring-2 ring-ring/30 bg-card' : 'border-border bg-card hover:bg-muted/40'} shadow-card`}
-    >
+    <div className="rounded-xl border border-border bg-card p-4 shadow-card">
       <p className="text-xs font-semibold text-muted-foreground">{title}</p>
       <p className={`text-2xl font-bold tabular-nums leading-tight mt-0.5 ${tone}`}>{fmtGBP(totals.total)}</p>
       <p className="text-xs text-muted-foreground mt-0.5">{totals.count} invoice{totals.count === 1 ? '' : 's'} outstanding</p>
@@ -47,7 +42,7 @@ function Side({ title, totals, tone, active, onClick, outWord }) {
         )}
       </dl>
       {totals.unpriced > 0 && <p className="text-[11px] text-muted-foreground mt-2">+ {totals.unpriced} not worked out yet (job figures still missing)</p>}
-    </button>
+    </div>
   );
 }
 
@@ -148,9 +143,26 @@ export default function MoneyLedger({ rows = [], onOpen }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Side title="Owed to RCM" totals={owedToUs} tone="text-success-fg" outWord active={side === 'out'} onClick={() => setSide(side === 'out' ? 'all' : 'out')} />
-        <Side title="RCM owes" totals={weOwe} tone="" active={side === 'in'} onClick={() => setSide(side === 'in' ? 'all' : 'in')} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+        <Side title="Owed to RCM" totals={owedToUs} tone="text-success-fg" outWord />
+        <Side title="RCM owes" totals={weOwe} tone="" />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-muted-foreground">Show</span>
+        <div className="inline-flex rounded-lg border border-border bg-muted p-0.5" role="group" aria-label="Which money to show">
+          {[['all', 'Both'], ['out', 'Owed to RCM'], ['in', 'RCM owes']].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSide(key)}
+              aria-pressed={side === key}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${side === key ? 'bg-card shadow-card text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -175,9 +187,6 @@ export default function MoneyLedger({ rows = [], onOpen }) {
           <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
         </Button>
       </div>
-      {side !== 'all' && (
-        <p className="text-xs text-muted-foreground">Showing only {side === 'out' ? 'money owed to RCM' : 'money RCM owes'} · <button type="button" className="text-info-fg hover:underline" onClick={() => setSide('all')}>show both</button></p>
-      )}
 
       <div className="bg-card border border-border rounded-xl shadow-card overflow-hidden">
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
@@ -190,7 +199,7 @@ export default function MoneyLedger({ rows = [], onOpen }) {
           : groups.map((t) => <TypeGroup key={t.key} type={t} onOpen={onOpen} startOpen={groups.length <= 3} />)}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        A referrer's invoice is payable only once RCM has been paid on that job (our referral invoice to the repairer, the repair commission, or the client's invoice); anything else we owe is payable once its invoice is in. Amounts inc VAT, as they are paid. "Not invoiced yet" is worked out from the job's figures and only counted once the vehicle is back (or the hire has started). Tap any invoice to open its claim.
+        A referrer's invoice is payable only once RCM has been paid on that job (our referral invoice to the repairer, the repair commission, or the client's invoice); anything else we owe is payable once its invoice is in. Amounts inc VAT, as they are paid. "Not invoiced yet" is worked out from the job's figures. Only jobs returned to the client (or salvage collected) are counted. Tap any invoice to open its claim.
       </p>
     </div>
   );

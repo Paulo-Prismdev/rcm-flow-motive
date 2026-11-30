@@ -7,8 +7,9 @@ import QueueTiles from '@/components/invoicing/QueueTiles';
 import AgedInvoices from '@/components/invoicing/AgedInvoices';
 import ProfitPanel from '@/components/invoicing/ProfitPanel';
 import MoneyLedger from '@/components/invoicing/MoneyLedger';
+import JobStages from '@/components/invoicing/JobStages';
 import PaidInOut from '@/components/invoicing/PaidInOut';
-import { buildJobProfits, buildLedger, buildPayments, readClaims } from '@/components/shared/financialsDashboard';
+import { buildJobProfits, buildJobStages, buildLedger, buildPayments, isReturned, readClaims } from '@/components/shared/financialsDashboard';
 import {
   buildAgedInvoices,
   buildInvoicingQueues,
@@ -28,7 +29,8 @@ export default function Invoicing() {
   const { claims, thresholds, trackingStart, isLoading } = useInvoicingData();
 
   const tracked = useMemo(
-    () => claims.filter((claim) => !isBeforeTracking(claim, trackingStart)),
+    // Only jobs returned to the client (or salvage collected): before that nothing is due.
+    () => claims.filter((claim) => isReturned(claim) && !isBeforeTracking(claim, trackingStart)),
     [claims, trackingStart],
   );
   const queues = useMemo(() => buildInvoicingQueues(tracked, thresholds), [tracked, thresholds]);
@@ -38,6 +40,7 @@ export default function Invoicing() {
   const read = useMemo(() => readClaims(tracked), [tracked]);
   const jobProfits = useMemo(() => buildJobProfits(read), [read]);
   const ledger = useMemo(() => buildLedger(read), [read]);
+  const jobStages = useMemo(() => buildJobStages(read), [read]);
   const payments = useMemo(() => buildPayments(read), [read]);
 
   const openClaim = (claimId) =>
@@ -61,7 +64,7 @@ export default function Invoicing() {
     <div ref={scrollRef} onScroll={rememberScroll} className="h-full min-h-0 overflow-y-auto overscroll-contain p-3 pb-8 lg:p-0 lg:pr-1 lg:pb-6 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
       <PageHeader
         title="Financials"
-        subtitle={isLoading ? 'Reading the invoices…' : `${actions} action${actions === 1 ? '' : 's'} waiting across every claim`}
+        subtitle={isLoading ? 'Reading the invoices…' : `${tracked.length} returned job${tracked.length === 1 ? '' : 's'} · ${actions} action${actions === 1 ? '' : 's'} waiting`}
       />
 
       {isLoading ? (
@@ -74,6 +77,12 @@ export default function Invoicing() {
         </div>
       ) : (
         <>
+          <section className="space-y-2">
+            <h2 className="text-[15px] font-semibold text-foreground">Returned jobs by stage</h2>
+            <p className="text-xs text-muted-foreground -mt-1">Every job returned to the client, at the step its Financials tab is on. Pick a stage to see its jobs.</p>
+            <JobStages jobs={jobStages} onOpen={openClaim} />
+          </section>
+
           <section className="space-y-2">
             <h2 className="text-[15px] font-semibold text-foreground">Money in &amp; out — who owes what</h2>
             <MoneyLedger rows={ledger} onOpen={openClaim} />

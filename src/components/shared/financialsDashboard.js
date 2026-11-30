@@ -17,7 +17,7 @@ import {
   isInvoiceDocument,
   isRecommendedItem,
 } from './invoiceChecklist';
-import { bandFor, daysSince, isEarlyHireFee, releaseDate } from './invoicingQueue';
+import { bandFor, daysSince, releaseDate } from './invoicingQueue';
 import { jobProfit } from '@/components/financials/jobProfit';
 import { buildFinancialFlow } from '@/components/claims/financials/financialSteps';
 
