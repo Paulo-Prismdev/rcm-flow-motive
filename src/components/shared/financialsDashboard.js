@@ -17,7 +17,7 @@ import {
   isInvoiceDocument,
   isRecommendedItem,
 } from './invoiceChecklist';
-import { bandFor, daysSince, releaseDate } from './invoicingQueue';
+import { bandFor, daysSince, isEarlyHireFee, releaseDate } from './invoicingQueue';
 import { jobProfit } from '@/components/financials/jobProfit';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -47,6 +47,139 @@ export function recentMonths(count = 12, now = new Date()) {
     out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
   return out;
+}
+
+/* ── The money ledger: every penny owed, each way, and where it has got to ── */
+
+/** The kinds of party money moves between, in the order the ledger lists them. */
+export const PARTY_TYPES = [
+  { key: 'insurer', label: 'Insurers' },
+  { key: 'referrer', label: 'Referrers' },
+  { key: 'repairer', label: 'Repairers' },
+  { key: 'client', label: 'Clients' },
+  { key: 'credit_repair', label: 'Credit repair' },
+  { key: 'hire', label: 'Hire partners' },
+  { key: 'other', label: 'Other' },
+];
+
+function partyType(item, claim) {
+  switch (item.party) {
+    case 'referrer':
+    case 'second_referrer': return 'referrer';
+    case 'repairer': return 'repairer';
+    case 'client':
+    case 'third_party': return 'client';
+    case 'credit_repair':
+    case 'acg': return 'credit_repair';
+    case 'hire_split_party': return 'hire';
+    case 'authorising_party':
+      if (/insurer/i.test(claim?.authorised_by || '')) return 'insurer';
+      if (claim?.authorised_by === 'Credit Repair') return 'credit_repair';
+      return 'client';
+    default: return 'other';
+  }
+}
+
+/** Where an invoice has got to. */
+export const LEDGER_STAGES = {
+  not_raised: { out: 'Not invoiced yet', in: 'Not received yet' },
+  requested: { out: 'Requested from accounts', in: 'Requested' },
+  invoiced: { out: 'Invoiced — awaiting payment', in: 'Received — to pay' },
+  paid: { out: 'Paid', in: 'Paid' },
+};
+
+/**
+ * Every money invoice on every job, both ways: what each party owes us and what we
+ * owe each party, at whatever stage it has reached — not invoiced yet (worked out
+ * from the job), requested, invoiced and unpaid, or paid. A job still being repaired
+ * only shows what has actually started moving; once the vehicle is back every
+ * invoice it is due is here. Amounts are the invoice's own figure where it has one,
+ * else what the claim works it out at (inc VAT, as it is paid).
+ */
+export function buildLedger(read = [], now = new Date()) {
+  const rows = [];
+  for (const { claim, summary } of read) {
+    const released = releaseDate(claim);
+    for (const { item, state } of summary.rows) {
+      if (isInvoiceDocument(item) || isRecommendedItem(item) || state.notApplicable) continue;
+      const started = !!(state.date || state.paid || state.requested || state.requestedAt);
+      if (!started && !released && !isEarlyHireFee(item)) continue;
+      const stage = state.paid ? 'paid' : state.date ? 'invoiced' : (state.requested || state.requestedAt) ? 'requested' : 'not_raised';
+      const since = state.paid ? state.paidDate : (state.date || state.requestedAt || released || '');
+      const amount = state.awaiting ? 0 : round2(state.amount);
+      if (!amount && !state.awaiting && stage !== 'paid') continue; // nothing due on it
+      rows.push({
+        ...claimRef(claim),
+        id: `${claim.id}:${item.key}`,
+        direction: item.direction,
+        partyType: partyType(item, claim),
+        party: invoicePartyName(claim, item) || 'Unnamed party',
+        invoice: item.label,
+        invoiceNumber: state.invoiceNumber || '',
+        amount,
+        unknownAmount: !!state.awaiting,
+        stage,
+        stageLabel: LEDGER_STAGES[stage][item.direction === 'out' ? 'out' : 'in'],
+        since: since ? String(since).slice(0, 10) : '',
+        days: since ? (daysSince(since, now) ?? 0) : null,
+        claimType: claim.claim_type || '',
+      });
+    }
+  }
+  return rows;
+}
+
+/** The outstanding (unpaid) money one way, split by stage. */
+export function ledgerTotals(rows = []) {
+  const open = rows.filter((r) => r.stage !== 'paid');
+  const sum = (list) => round2(list.reduce((s, r) => s + r.amount, 0));
+  return {
+    total: sum(open),
+    count: open.length,
+    notRaised: sum(open.filter((r) => r.stage === 'not_raised')),
+    requested: sum(open.filter((r) => r.stage === 'requested')),
+    invoiced: sum(open.filter((r) => r.stage === 'invoiced')),
+    unpriced: open.filter((r) => r.unknownAmount).length,
+  };
+}
+
+/** Party type → party → invoices, each with its own totals, largest first. */
+export function groupLedger(rows = []) {
+  const sum = (list) => round2(list.reduce((s, r) => s + r.amount, 0));
+  return PARTY_TYPES.map((type) => {
+    const ofType = rows.filter((r) => r.partyType === type.key);
+    const parties = new Map();
+    for (const r of ofType) {
+      if (!parties.has(r.party)) parties.set(r.party, []);
+      parties.get(r.party).push(r);
+    }
+    const partyList = [...parties.entries()].map(([party, list]) => ({
+      party,
+      rows: [...list].sort((a, b) => (b.days ?? -1) - (a.days ?? -1)),
+      owedToUs: sum(list.filter((r) => r.direction === 'out')),
+      weOwe: sum(list.filter((r) => r.direction === 'in')),
+      count: list.length,
+    })).sort((a, b) => (b.owedToUs + b.weOwe) - (a.owedToUs + a.weOwe));
+    return {
+      ...type,
+      parties: partyList,
+      count: ofType.length,
+      owedToUs: sum(ofType.filter((r) => r.direction === 'out')),
+      weOwe: sum(ofType.filter((r) => r.direction === 'in')),
+    };
+  }).filter((t) => t.count > 0);
+}
+
+/** The ledger as a spreadsheet, for accounts. */
+export function buildLedgerCsv(rows = []) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['Direction', 'Party type', 'Party', 'Invoice', 'Invoice no.', 'Stage', 'Amount', 'Since', 'Days', 'Reg', 'Job', 'Client'];
+  const typeLabel = Object.fromEntries(PARTY_TYPES.map((t) => [t.key, t.label]));
+  const lines = rows.map((r) => [
+    r.direction === 'out' ? 'Owed to RCM' : 'RCM owes', typeLabel[r.partyType], r.party, r.invoice, r.invoiceNumber,
+    r.stageLabel, r.unknownAmount ? 'Not worked out yet' : r.amount.toFixed(2), r.since, r.days ?? '', r.reg, r.jobNumber, r.client,
+  ].map(esc).join(','));
+  return [head.map(esc).join(','), ...lines].join('\n');
 }
 
 /** Every claim read once: its invoice rows, worked out the way its Financials does. */
