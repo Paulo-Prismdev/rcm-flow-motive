@@ -419,7 +419,7 @@ export default function ClaimFinancials({ claim, currentUser, onUpdate, showInvo
   // the customer's VAT & Excess Invoice at the same time.
   const handleReviewConfirm = async ({
     figures, corrections, accepted, useAsRepairCost, acceptInvoiceTotal, requestReinvoice, fileVatExcess,
-    addressedToClient,
+    addressedToClient, noExcess,
   }) => {
     if (!review) return;
     const { item } = review;
@@ -440,7 +440,9 @@ export default function ClaimFinancials({ claim, currentUser, onUpdate, showInvo
     // that becomes the claim's final repair cost is the WHOLE repair: a split
     // invoice's own total, or the insurer's invoice plus the customer's share, which is
     // what every fee and invoice is worked out from.
-    const expectation = item.setsRepairCost ? claimAuthorityExpectation(claim, { invoiceFigures: figures }) : null;
+    // Checked with no excess (none on this job): measured, and saved, that way.
+    const checkedClaim = noExcess ? { ...claim, policy_excess: 0, excess_tbc: false } : claim;
+    const expectation = item.setsRepairCost ? claimAuthorityExpectation(checkedClaim, { invoiceFigures: figures }) : null;
     const comparison = item.setsRepairCost
       ? compareToAuthority(total, expectation, vatExcessAuthority, split)
       : null;
@@ -504,7 +506,7 @@ export default function ClaimFinancials({ claim, currentUser, onUpdate, showInvo
       }
       // A failed save keeps the review open (the claim page has said why), so it can be tried again.
       const saved = await applyCommit(
-        { ...patch, ...(repairCost ? { final_repair_cost: repairCost } : {}) },
+        { ...patch, ...(repairCost ? { final_repair_cost: repairCost } : {}), ...(noExcess ? { policy_excess: 0, excess_tbc: false } : {}) },
         description
       );
       if (!saved) return;

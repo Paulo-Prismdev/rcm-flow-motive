@@ -65,6 +65,12 @@ export default function InvoiceReviewModal({
   const [duplicate, setDuplicate] = useState(null);
   const [repairCostChoice, setRepairCostChoice] = useState(null);
   const [authorityChoice, setAuthorityChoice] = useState(null);
+  // No excess on this job after all (waived, or the policy has none): the invoice is
+  // measured as if the excess were nil, and the claim's excess is set to nil on save.
+  const [noExcess, setNoExcess] = useState(false);
+  // An invoice over the authority accepted anyway, with the reason recorded.
+  const [overrideOver, setOverrideOver] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
   // The insurer's invoice raised in the client's name at the insurer's request: the
   // whole invoice is their share of the repair, and the note saying who asked is
   // required before it can be saved that way.
@@ -115,6 +121,9 @@ export default function InvoiceReviewModal({
     setDuplicate(null);
     setRepairCostChoice(null);
     setAuthorityChoice(null);
+    setNoExcess(false);
+    setOverrideOver(false);
+    setOverrideReason('');
     setFileVatExcessChoice(null);
     setAddressedToClient(false);
     setAddressedNote('');
@@ -238,7 +247,7 @@ export default function InvoiceReviewModal({
   const arithmetic = vatExcessResult
     ? vatExcessResult.issues
     : checkArithmetic(figures, item?.setsRepairCost
-      ? { excess: toNum(claim?.policy_excess) || 0, contributions: authorityContributions(claim) }
+      ? { excess: noExcess ? 0 : (toNum(claim?.policy_excess) || 0), contributions: authorityContributions(claim) }
       : {});
   // Only the insurer's own invoice can be addressed to the client at the insurer's
   // request; ticking it means the party it is written to is not the thing to check.
@@ -258,7 +267,8 @@ export default function InvoiceReviewModal({
   // pays the repairer themselves — the two together are the whole repair, which is
   // what the claim's final repair cost has to be. Nothing to work it out from until
   // a Final Authority is on the claim, or on a job with no insurer on it at all.
-  const expectation = item?.setsRepairCost ? claimAuthorityExpectation(claim, { invoiceFigures: figures }) : null;
+  const checkedClaim = noExcess ? { ...claim, policy_excess: 0, excess_tbc: false } : claim;
+  const expectation = item?.setsRepairCost ? claimAuthorityExpectation(checkedClaim, { invoiceFigures: figures }) : null;
 
   // The invoice's own split of the repair, where the document prints one: its two
   // shares are checked against their own halves of the authorisation, and the whole
@@ -295,6 +305,12 @@ export default function InvoiceReviewModal({
       })
     : null;
   const overAuthority = comparison?.status === 'over';
+  // Over by exactly the excess: the invoice takes no excess off. Either the claim's
+  // excess is wrong (none on this job) or the invoice is — offered as a choice.
+  const excessOnly = !noExcess && overAuthority && comparison?.overReason === 'insurer'
+    && (expectation?.excess || 0) > 0
+    && Math.abs(round2((comparison?.difference || 0) - expectation.excess)) <= 0.05;
+  const overAccepted = overAuthority && overrideOver && overrideReason.trim().length > 0;
   const reinvoiceRequested = authorityChoice === 'reinvoice';
   const choiceNeeded = comparison?.status === 'under' && !authorityChoice;
 
@@ -326,7 +342,7 @@ export default function InvoiceReviewModal({
     && missingRequired.length === 0
     && unreviewed.length === 0
     && mismatchAccepted
-    && !overAuthority
+    && (!overAuthority || overAccepted)
     && !choiceNeeded
     // Ticking the option records why the insurer's invoice is in the client's name,
     // so it can't be saved without the note.
@@ -343,6 +359,12 @@ export default function InvoiceReviewModal({
     if (comparison?.status === 'under') {
       accepted.push(`${authorityWorkings(comparison)} — the invoice total of ${fmtGBP(comparison.insurerPart)} is ${fmtGBP(Math.abs(comparison.difference))} under that; ${reinvoiceRequested ? 'a corrected invoice requested from the repairer' : `accepted, the whole repair of ${fmtGBP(comparison.fullCost)} becoming the claim's final repair cost`}`);
     }
+    if (noExcess) {
+      accepted.push(`the invoice takes no excess off — the claim's policy excess of ${fmtGBP(toNum(claim?.policy_excess) || 0)} set to nil (no excess on this job)`);
+    }
+    if (overAccepted) {
+      accepted.push(`${authorityWorkings(comparison)} — the invoice total of ${fmtGBP(comparison.insurerPart)} is ${fmtGBP(Math.abs(comparison.difference))} over that; accepted anyway with the reason: ${overrideReason.trim()}`);
+    }
     if (comparison?.status === 'match') {
       accepted.push(`${authorityWorkings(comparison)} — the invoice total of ${fmtGBP(comparison.insurerPart)} matches, making the whole repair ${fmtGBP(comparison.fullCost)} against the authorised ${fmtGBP(comparison.authority)}`);
     }
@@ -357,7 +379,8 @@ export default function InvoiceReviewModal({
         // final repair cost comes from an invoice that is within the authority and
         // accepted.
         useAsRepairCost: !!costOffer && useRepairCost && !reinvoiceRequested,
-        acceptInvoiceTotal: authorityChoice === 'accept',
+        acceptInvoiceTotal: authorityChoice === 'accept' || overAccepted,
+        noExcess,
         requestReinvoice: reinvoiceRequested,
         fileVatExcess: fileVatExcessConfirmed,
         addressedToClient: clientAddressed ? addressedNote.trim() : null,
@@ -489,6 +512,36 @@ export default function InvoiceReviewModal({
                   ? 'Enter the invoice total and it is set against the purchase order that authorises this repair.'
                   : "Enter the invoice total and it is set against the insurer's share of the authorised amount."}
               />
+            )}
+
+            {excessOnly && (
+              <div className="rounded-lg border border-warning/40 bg-warning-bg/60 p-3 space-y-2 text-xs">
+                <p className="font-semibold text-warning-fg">The only difference is the {fmtGBP(expectation.excess)} excess — this invoice takes no excess off.</p>
+                <p className="text-foreground">If there's no excess on this job (waived, or the policy doesn't have one), the claim's excess is what's wrong: set it to nil and the invoice matches. If there should be an excess, the invoice is wrong — ask the repairer for a corrected one.</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => setNoExcess(true)}>No excess on this job — set it to £0</Button>
+              </div>
+            )}
+            {noExcess && (
+              <p className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs">
+                Checked with no excess. The claim's policy excess will be set to £0 when you save. <button type="button" className="text-info-fg hover:underline" onClick={() => setNoExcess(false)}>Undo</button>
+              </p>
+            )}
+            {overAuthority && !excessOnly && (
+              <div className="rounded-lg border border-border p-3 space-y-2 text-xs">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" checked={overrideOver} onChange={(e) => setOverrideOver(e.target.checked)} className="mt-0.5 rounded border-border" />
+                  <span><span className="font-semibold">The invoice is right — accept it anyway.</span> Only where you've checked it against the authority yourself. The reason is kept in the claim's history.</span>
+                </label>
+                {overrideOver && (
+                  <textarea
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    rows={2}
+                    placeholder="Why it's right, e.g. insurer agreed the extra by phone"
+                    className="w-full rounded-md border border-input bg-background px-2.5 py-2 text-sm"
+                  />
+                )}
+              </div>
             )}
 
             {item?.key === FINAL_INVOICE_KEY && !privateJob && (
