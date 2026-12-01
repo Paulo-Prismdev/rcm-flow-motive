@@ -19,7 +19,7 @@ import { fmtGBP } from './creditRepairRates';
 export const HIRE_TRACKER_KEY = 'hire';
 
 /** Who the hire charge may be split with, besides the insurer. */
-export const HIRE_SPLIT_PARTIES = ['None', 'Client', 'Repairer'];
+export const HIRE_SPLIT_PARTIES = ['None', 'Client', 'Repairer', 'Referrer'];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -67,6 +67,7 @@ export const hireSplitApplies = (claim) =>
 export function hireSplitPartyName(claim) {
   const { splitParty } = hireSetup(claim);
   if (splitParty === 'Repairer') return claim?.bodyshop || '';
+  if (splitParty === 'Referrer') return claim?.referrer || '';
   if (splitParty === 'Client') return claim?.client_name || '';
   return '';
 }

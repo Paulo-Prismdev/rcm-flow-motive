@@ -54,11 +54,12 @@ const findReferrerCompany = async (id, name) => {
 export async function resolveInvoiceParty(claim, item) {
   const name = invoicePartyName(claim, item);
   // The hire share invoice comes from whoever the charge is shared with, and is
-  // addressed as their own invoice would be: the repairer's record, or the client's
-  // details on the claim.
-  const party = item.party === 'hire_split_party'
-    ? (hireSetup(claim).splitParty === 'Repairer' ? 'repairer' : 'client')
-    : item.party;
+  // addressed as their own invoice would be: the repairer's record, the referrer's,
+  // or the client's details on the claim.
+  const splitWith = item.party === 'hire_split_party' ? hireSetup(claim).splitParty : null;
+  const party = splitWith === 'Repairer' ? 'repairer'
+    : splitWith === 'Referrer' ? 'referrer'
+      : splitWith ? 'client' : item.party;
 
   if (party === 'repairer') {
     const bodyshop = await findBodyshop(claim.bodyshop);
@@ -141,6 +142,6 @@ export async function resolveInvoiceParty(claim, item) {
     kind: party || 'other',
     name,
     addressLines: [],
-    contact: clean([item.party === 'referrer' ? claim.referrer_email : '']).join(' · '),
+    contact: clean([party === 'referrer' ? claim.referrer_email : '']).join(' · '),
   };
 }
