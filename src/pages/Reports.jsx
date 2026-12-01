@@ -8,6 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Calendar, Download, Filter, TrendingUp, BarChart3, PieChart as PieChartIcon, X } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { format, differenceInDays, parseISO } from 'date-fns';
+import { isCancelledClaim } from '@/components/shared/claimOutcome';
+
+// A cancelled job is closed and carries no stage or internal status, so it always
+// reports under "Cancelled" rather than falling back to a stage or to "New".
+const reportStatus = (claim) => isCancelledClaim(claim) ? 'Cancelled' : (claim.job_status || 'New');
 
 
 export default function Reports() {
@@ -59,7 +64,7 @@ export default function Reports() {
       if (dateFrom && (!received || received < dateFrom)) return false;
       if (dateTo && (!received || received > dateTo)) return false;
       if (filterClaimType !== 'all' && claim.claim_type !== filterClaimType) return false;
-      if (filterStatus !== 'all' && claim.job_status !== filterStatus) return false;
+      if (filterStatus !== 'all' && reportStatus(claim) !== filterStatus) return false;
       if (filterReferrer !== 'all' && refKey(claim) !== filterReferrer) return false;
       if (filterInsurer !== 'all' && claim.insurer !== filterInsurer) return false;
       
@@ -71,7 +76,7 @@ export default function Reports() {
     const total = filteredClaims.length;
     
     const byStatus = filteredClaims.reduce((acc, claim) => {
-      const status = claim.job_status || 'New';
+      const status = reportStatus(claim);
       acc[status] = (acc[status] || 0) + 1;
       return acc;
     }, {});
@@ -161,7 +166,7 @@ export default function Reports() {
       c.job_number || '',
       c.client_name || '',
       c.reg || '',
-      c.job_status || '',
+      reportStatus(c),
       c.claim_type || '',
       c.referrer || '',
       c.insurer || '',
@@ -183,7 +188,7 @@ export default function Reports() {
     a.remove();
   };
 
-  const uniqueStatuses = [...new Set(claims.map(c => c.job_status).filter(Boolean))];
+  const uniqueStatuses = [...new Set(claims.map(reportStatus))];
   const uniqueReferrers = Object.values(
     claims.reduce((acc, claim) => {
       if (!claim.referrer_id && !claim.referrer) return acc;
