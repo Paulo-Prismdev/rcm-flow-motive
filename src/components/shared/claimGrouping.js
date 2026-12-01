@@ -4,7 +4,7 @@
 // "Cancelled" groups, and exception journey statuses shown as badges.
 
 import { SECONDARY_STATUSES, JOURNEY_STATUSES, getJourneyColor, isExceptionJourney } from './claimStatusV2';
-import { isCancelledClaim, isTotalLossClaim } from './claimOutcome';
+import { isCancelledClaim } from './claimOutcome';
 
 const STATUS_COLORS = {
   blue: '#3b82f6', green: '#22c55e', orange: '#f97316',
@@ -26,9 +26,9 @@ export function getGroupKey(c) {
   // On-site check takes priority: if the vehicle has been marked on site and
   // not yet handed over, it belongs in the "On Site" group regardless of its
   // journey status (e.g. even if journey is still "Awaiting BID").
-  // A write-off's vehicle is never handed back, so an on-site marker must not keep
-  // it in the On Site group — it groups by its own total loss journey.
-  if (c.on_site_date && !c.hand_over_date && !isTotalLossClaim(c)) return 'On Site';
+  // On site until the vehicle leaves: handed back on a repair, or collected as
+  // salvage on a write-off.
+  if (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date) return 'On Site';
   if (c.journey_status && !isExceptionJourney(c.journey_status)) {
     if (c.journey_status === 'On-Site') return 'On Site';
     // "Returned to Customer" claims group by their secondary status directly

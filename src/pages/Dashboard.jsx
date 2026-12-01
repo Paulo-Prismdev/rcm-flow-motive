@@ -10,7 +10,6 @@ import TeamActivityFeed from '@/components/dashboard/TeamActivityFeed';
 import {
   isOpenClaim, isOverdueClaim, getClaimValue, matchesHandler,
 } from '@/components/dashboard/opsDashboardHelpers';
-import { isTotalLossClaim } from '@/components/shared/claimOutcome';
 
 const MOBILE_TABS = [
   { key: 'action', label: 'Needs action' },
@@ -68,7 +67,7 @@ export default function Dashboard() {
     overdue: scopedClaims.filter(isOverdueClaim).length,
     invoice: scopedClaims.filter((c) => c.invoice_status === 'Ready to Invoice').length,
     authority: scopedClaims.filter((c) => ['Awaiting Authority', 'Awaiting Sup Authority'].includes(c.secondary_status)).length,
-    onsite: scopedClaims.filter((c) => !isTotalLossClaim(c) && (c.journey_status === 'On-Site' || (c.on_site_date && !c.hand_over_date))).length,
+    onsite: scopedClaims.filter((c) => c.journey_status === 'On-Site' || (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date)).length,
   }), [scopedClaims]);
 
   const valueTotal = useMemo(() => scopedClaims.reduce((s, c) => s + (getClaimValue(c) || 0), 0), [scopedClaims]);

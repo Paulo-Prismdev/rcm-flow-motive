@@ -156,16 +156,18 @@ export const datesCards = (claim, { totalLoss, isRectification }) => {
         d('bs_instructed', 'Bodyshop instructed'),
         d('booking_in_date', 'Booking in (BID)'),
         d('on_site_date', 'On site'),
+        // A write-off's vehicle is never handed back: the salvage collection is the
+        // date that takes it off site, so it sits here in place of the hand-back.
+        d('salvage_collected_date', 'Salvage collected', { hidden: !totalLoss }),
         d('ecd', 'Est. completion (ECD)'),
         d('completion_date', 'Repair completed'),
-        d('hand_over_date', 'Handed back'),
+        d('hand_over_date', 'Handed back', { hidden: totalLoss }),
       ],
     },
     {
       title: 'Claim',
       fields: [
         d('date_received', 'Date received', { optional: false }),
-        d('salvage_collected_date', 'Salvage collected', { hidden: !totalLoss }),
         d('total_loss_marked_date', 'Total loss marked', { hidden: !totalLoss }),
         d('claim_complete_date', 'Claim complete'),
       ],
