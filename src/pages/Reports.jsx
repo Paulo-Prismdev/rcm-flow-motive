@@ -6,7 +6,7 @@ import PageHeader from '@/components/shared/PageHeader';
 import useThemeColors from '@/hooks/useThemeColors';
 import { Button } from '@/components/ui/button';
 import { Calendar, Download, Filter, TrendingUp, BarChart3, PieChart as PieChartIcon, X } from 'lucide-react';
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList, ResponsiveContainer } from 'recharts';
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { isCancelledClaim } from '@/components/shared/claimOutcome';
 
@@ -358,7 +358,10 @@ export default function Reports() {
                   <XAxis dataKey="name" tick={{ fontSize: 12 }} stroke={theme.axis} />
                   <YAxis tick={{ fontSize: 12 }} stroke={theme.axis} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="value" fill={COLORS[0]} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="value" fill={COLORS[0]} radius={[4, 4, 0, 0]}>
+                    {/* The count sits on each bar, so the numbers are readable at a glance. */}
+                    <LabelList dataKey="value" position="top" fontSize={12} fill={theme.text} />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -400,7 +403,9 @@ export default function Reports() {
                   <XAxis type="number" tick={{ fontSize: 12 }} stroke={theme.axis} />
                   <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} stroke={theme.axis} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="value" fill={COLORS[1]} radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="value" fill={COLORS[1]} radius={[0, 4, 4, 0]}>
+                    <LabelList dataKey="value" position="right" fontSize={12} fill={theme.text} />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
