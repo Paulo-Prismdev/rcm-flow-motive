@@ -41,6 +41,7 @@ import {
   isRecommendedItem,
 } from './invoiceChecklist';
 import { isTotalLossClaim } from './totalLoss';
+import { isCancelledClaim } from './claimOutcome';
 import {
   claimAuthorityExpectation,
   claimInvoicedSplit,
@@ -162,7 +163,7 @@ export const claimInvoicesChased = (claim, summary) =>
  * that has been filed away is still chased until it is settled.
  */
 const ignoredClaim = (claim) =>
-  !claim || claim.draft === true || claim.secondary_status === 'Cancelled';
+  !claim || claim.draft === true || claim.secondary_status === 'Cancelled' || isCancelledClaim(claim);
 
 /**
  * The close-out paperwork a finished job is expected to hold a copy of. Every job's

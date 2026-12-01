@@ -4,6 +4,7 @@
 // "Cancelled" groups, and exception journey statuses shown as badges.
 
 import { SECONDARY_STATUSES, JOURNEY_STATUSES, getJourneyColor, isExceptionJourney } from './claimStatusV2';
+import { isCancelledClaim } from './claimOutcome';
 
 const STATUS_COLORS = {
   blue: '#3b82f6', green: '#22c55e', orange: '#f97316',
@@ -16,11 +17,12 @@ const STATUS_COLORS = {
 // and "Cancelled" are special-cased as before.
 export function getGroupKey(c) {
   const journey = c.journey_status || c.job_status;
+  // A cancelled job is closed: it groups as Cancelled wherever its journey stopped.
+  if (isCancelledClaim(c)) return 'Cancelled';
   // Rectification is its own group — claims stay there until the journey changes,
   // regardless of on-site markers from the original repair.
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
-  if (journey === 'Cancelled') return 'Cancelled';
   // On-site check takes priority: if the vehicle has been marked on site and
   // not yet handed over, it belongs in the "On Site" group regardless of its
   // journey status (e.g. even if journey is still "Awaiting BID").

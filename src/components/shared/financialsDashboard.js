@@ -20,9 +20,10 @@ import {
 import { bandFor, daysSince, releaseDate } from './invoicingQueue';
 import { jobProfit } from '@/components/financials/jobProfit';
 import { buildFinancialFlow } from '@/components/claims/financials/financialSteps';
+import { isCancelledClaim } from './claimOutcome';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const ignored = (claim) => !claim || claim.draft === true || claim.secondary_status === 'Cancelled';
+const ignored = (claim) => !claim || claim.draft === true || claim.secondary_status === 'Cancelled' || isCancelledClaim(claim);
 const monthOf = (date) => (date ? String(date).slice(0, 7) : '');
 
 const claimRef = (claim) => ({

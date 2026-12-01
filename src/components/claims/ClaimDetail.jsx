@@ -52,7 +52,7 @@ import PurchaseOrderDialog from './financials/PurchaseOrderDialog';
 import ClaimReferrerForm from './ClaimReferrerForm';
 import ClaimFinancials from './financials/ClaimFinancials';
 import { isTotalLossClaim } from '@/components/shared/totalLoss';
-import { getClaimOutcome, isExceptionOutcome } from '@/components/shared/claimOutcome';
+import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim, isExceptionOutcome } from '@/components/shared/claimOutcome';
 import ArchiveClaimDialog from './ArchiveClaimDialog';
 import { claimOutstandingItems } from '@/components/shared/claimOutstandingItems';
 import { hireSummaryText } from '@/components/shared/hireCharge';
@@ -1080,6 +1080,22 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
       localClaim.client_comm_status_flag = isClosedAfterUpdate ? 'Gray' : 'Green';
     }
 
+    // A cancelled job is closed and nothing else: whatever stage, internal status
+    // or key date it still carried is cleared, so it can never sit in a stage
+    // such as Claim Complete after being cancelled.
+    if (updateType === 'Status Change' && (dates?.outcome || claim.outcome || getClaimOutcome(claim)) === CANCELLED_OUTCOME) {
+      Object.assign(dbUpdate, {
+        outcome: CANCELLED_OUTCOME,
+        journey_status: null,
+        job_status: null,
+        secondary_status: null,
+        tertiary_status: null,
+      });
+      Object.assign(localClaim, dbUpdate);
+      handleUpdate(localClaim, { skipClaimUpdateLog: true });
+      return;
+    }
+
     if (updateType === 'Status Change') {
       if (dates?.outcome) {
         dbUpdate.outcome = dates.outcome;
@@ -1971,8 +1987,8 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap justify-end">
                     {isExceptionOutcome(getClaimOutcome(claim)) && <StatusBadge status={getClaimOutcome(claim)} />}
-                    {claim.secondary_status && <StatusBadge status={claim.secondary_status} />}
-                    {claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" />}
+                    {!isCancelledClaim(claim) && claim.secondary_status && <StatusBadge status={claim.secondary_status} />}
+                    {!isCancelledClaim(claim) && claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" />}
                     {!isClosedStatus && claim.update_status_flag && (
                       <button onClick={() => setIsUpdateTrackingOpen(true)} className="hover:opacity-80 transition-all cursor-pointer rounded-md">
                         <UpdateStatusBadge status={computeUpdateStatusFlag(claim)} small labelPrefix="Updates" />

@@ -108,12 +108,12 @@ const calculateUpdateStatus = (claim) => {
 // on_site_date marker) and "Cancelled" are special-cased as before.
 const getGroupKey = (c) => {
   const journey = c.journey_status || c.job_status;
+  // A cancelled job is closed: it groups as Cancelled wherever its journey stopped.
+  if (isCancelledClaim(c)) return 'Cancelled';
   // Rectification is its own group — claims stay there until the journey changes,
   // regardless of on-site markers from the original repair.
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
-  // A cancelled job groups as Cancelled wherever its journey stopped.
-  if (isCancelledClaim(c)) return 'Cancelled';
   if (c.on_site_date && !c.hand_over_date) return 'On Site';
   if (c.journey_status && !isExceptionJourney(c.journey_status)) {
     if (c.journey_status === 'On-Site') return 'On Site';
@@ -126,7 +126,12 @@ const getGroupKey = (c) => {
 };
 
 // Sub-group key: within a top-level group, further group by the secondary status
-const getSubGroupKey = (c) => c.secondary_status || c.journey_status || c.job_status || 'Unspecified';
+// A cancelled job is closed on its own: it never sits in a stage sub-group, so
+// whatever stage it was cancelled from is not shown against it.
+const getSubGroupKey = (c) => {
+  if (isCancelledClaim(c)) return 'Cancelled';
+  return c.secondary_status || c.journey_status || c.job_status || 'Unspecified';
+};
 
 // Group claims by sub-group key, sorted by the configured status order.
 // `statusOrder` is the ordered list of status names from ClaimStatusConfig.
@@ -668,8 +673,8 @@ export default function ClaimsPage() {
               </span>
             )}
             {isException && <StatusBadge status={getClaimOutcome(claim)} compact />}
-            {claim.secondary_status && <StatusBadge status={claim.secondary_status} compact />}
-            {claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" compact />}
+            {!isCancelledClaim(claim) && claim.secondary_status && <StatusBadge status={claim.secondary_status} compact />}
+            {!isCancelledClaim(claim) && claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" compact />}
             {hasBackorder && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-danger text-on-solid text-xs font-semibold leading-none shadow-card">
                 <Package className="w-2.5 h-2.5" />BO
@@ -807,11 +812,11 @@ export default function ClaimsPage() {
             <span className="text-xs text-muted-foreground truncate">{[claim.make_model, claim.loss_date && `Loss ${formatDate(claim.loss_date)}`].filter(Boolean).join(' · ')}</span>
           )}
           {claim.referrer && <span className="text-xs text-muted-foreground truncate">{claim.referrer}</span>}
-          {(isException || claim.secondary_status || claim.tertiary_status || INVOICE_STATUS_ATTENTION[deriveInvoiceStatus(claim)]) && (
+          {(isException || (!isCancelledClaim(claim) && (claim.secondary_status || claim.tertiary_status)) || INVOICE_STATUS_ATTENTION[deriveInvoiceStatus(claim)]) && (
             <div className="mt-1 flex flex-wrap gap-1 items-center">
               {isException && <StatusBadge status={getClaimOutcome(claim)} />}
-              {claim.secondary_status && <StatusBadge status={claim.secondary_status} />}
-              {claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" />}
+              {!isCancelledClaim(claim) && claim.secondary_status && <StatusBadge status={claim.secondary_status} />}
+              {!isCancelledClaim(claim) && claim.tertiary_status && <StatusBadge status={claim.tertiary_status} variant="secondary" />}
               {(() => {
                 const inv = INVOICE_STATUS_ATTENTION[deriveInvoiceStatus(claim)];
                 if (!inv) return null;
@@ -842,7 +847,7 @@ export default function ClaimsPage() {
       else if (clientFlag === 'Amber') flag = ['warning', 'Client update due soon'];
     }
     const outcome = getClaimOutcome(claim);
-    const line2 = [isExceptionOutcome(outcome) ? outcome : null, claim.secondary_status, claim.bodyshop].filter(Boolean).join(' · ');
+    const line2 = [isExceptionOutcome(outcome) ? outcome : null, isCancelledClaim(claim) ? null : claim.secondary_status, claim.bodyshop].filter(Boolean).join(' · ');
     return (
       <div
         key={claim.id}

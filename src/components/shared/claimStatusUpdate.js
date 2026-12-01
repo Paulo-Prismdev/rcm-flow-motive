@@ -1,5 +1,5 @@
 import { EXCEPTION_JOURNEY_STATUSES, journeyStatusNamesForOutcome } from './claimStatusV2';
-import { getClaimOutcome, isCancelledClaim } from './claimOutcome';
+import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim } from './claimOutcome';
 import { withTotalLossMarker } from './totalLoss';
 
 // Outcome / closed statuses — journey values that stop the 48hr update timer.
@@ -140,6 +140,19 @@ export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondar
 
   const nextOutcome = outcome || getClaimOutcome(claim);
   const today = new Date().toISOString().split('T')[0];
+
+  // A cancelled job is closed and nothing else: it holds the Cancelled outcome
+  // alone. No journey stage, no internal statuses and no milestone dates apply,
+  // so a claim can never sit in a stage such as Claim Complete once cancelled.
+  if (nextOutcome === CANCELLED_OUTCOME) {
+    return withTotalLossMarker(claim, {
+      outcome: CANCELLED_OUTCOME,
+      journey_status: null,
+      job_status: null,
+      secondary_status: null,
+      tertiary_status: null,
+    });
+  }
 
   // The outcome decides which journey the claim is on, so a stage from the other
   // journey is never left behind: a write-off starts at Total Loss, and a claim

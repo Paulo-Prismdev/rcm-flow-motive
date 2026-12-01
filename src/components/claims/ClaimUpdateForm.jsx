@@ -8,7 +8,7 @@ import { X, Clock, Mail, Plus, AtSign, ChevronDown } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import StatusChangeFields from "@/components/shared/StatusChangeFields";
-import { getClaimOutcome } from "@/components/shared/claimOutcome";
+import { CANCELLED_OUTCOME, getClaimOutcome } from "@/components/shared/claimOutcome";
 import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
@@ -37,12 +37,20 @@ export default function ClaimUpdateForm({
 }) {
   const queryClient = useQueryClient();
 
+  // A cancelled job holds the outcome alone: whatever stage or internal status it
+  // still carries is not shown or offered, and saving clears it.
+  const claimOutcome = claim?.outcome || getClaimOutcome(claim);
+  const cancelled = claimOutcome === CANCELLED_OUTCOME;
+  const baseJourney = cancelled ? '' : (claim?.journey_status || claim?.job_status || currentStatus || '');
+  const baseSecondary = cancelled ? '' : (claim?.secondary_status || '');
+  const baseTertiary = cancelled ? '' : (claim?.tertiary_status || '');
+
   const [newUpdate, setNewUpdate] = useState({
     update_type: defaultUpdateType || 'Other', direction: replyToId ? 'Outgoing' : '', platform: '', description: '', next_steps: '', due_date_for_next_action: '',
-    new_outcome: claim?.outcome || getClaimOutcome(claim),
-    new_journey: claim?.journey_status || claim?.job_status || currentStatus || '',
-    new_secondary_status: claim?.secondary_status || '',
-    new_tertiary_status: claim?.tertiary_status || '',
+    new_outcome: claimOutcome,
+    new_journey: baseJourney,
+    new_secondary_status: baseSecondary,
+    new_tertiary_status: baseTertiary,
     new_on_site_date: '',
     new_completion_date: '',
     new_claim_complete_date: '',
@@ -70,10 +78,10 @@ export default function ClaimUpdateForm({
     selectedContacts.length > 0 ||
     sendEmail ||
     (newUpdate.update_type === 'Status Change' &&
-      (newUpdate.new_outcome !== (claim?.outcome || getClaimOutcome(claim)) ||
-        newUpdate.new_journey !== (claim?.journey_status || claim?.job_status || currentStatus || '') ||
-        (newUpdate.new_secondary_status || '') !== (claim?.secondary_status || '') ||
-        (newUpdate.new_tertiary_status || '') !== (claim?.tertiary_status || '')));
+      (newUpdate.new_outcome !== claimOutcome ||
+        (newUpdate.new_journey || '') !== baseJourney ||
+        (newUpdate.new_secondary_status || '') !== baseSecondary ||
+        (newUpdate.new_tertiary_status || '') !== baseTertiary));
 
   useEffect(() => {
     if (onDirtyChange) onDirtyChange(isDirty);
@@ -181,7 +189,7 @@ export default function ClaimUpdateForm({
   });
 
   const resetForm = () => {
-    setNewUpdate({ update_type: defaultUpdateType || 'Other', direction: replyToId ? 'Outgoing' : '', platform: '', description: '', next_steps: '', due_date_for_next_action: '', new_outcome: claim?.outcome || getClaimOutcome(claim), new_journey: claim?.journey_status || claim?.job_status || currentStatus || '', new_secondary_status: claim?.secondary_status || '', new_tertiary_status: claim?.tertiary_status || '', new_on_site_date: '', new_completion_date: '', new_claim_complete_date: '', new_salvage_collected_date: '', new_hand_over_date: '' });
+    setNewUpdate({ update_type: defaultUpdateType || 'Other', direction: replyToId ? 'Outgoing' : '', platform: '', description: '', next_steps: '', due_date_for_next_action: '', new_outcome: claimOutcome, new_journey: baseJourney, new_secondary_status: baseSecondary, new_tertiary_status: baseTertiary, new_on_site_date: '', new_completion_date: '', new_claim_complete_date: '', new_salvage_collected_date: '', new_hand_over_date: '' });
     setSendEmail(false); setSelectedEmails([]); setTaggedUsers([]); setSubmitError(''); setShowFollowUp(false); setSelectedContacts([]);
     if (onCancel) onCancel();
   };
@@ -232,7 +240,7 @@ export default function ClaimUpdateForm({
     // completion here — those still require invoicing, so a status change to
     // "Returned to Customer" should go through without the block.
     if (newUpdate.update_type === 'Status Change' && newUpdate.new_journey &&
-        isUpdateTrackingClosed({ ...claim, journey_status: newUpdate.new_journey, job_status: newUpdate.new_journey, outcome: claim?.outcome, invoice_status: claim?.invoice_status })) {
+        isUpdateTrackingClosed({ ...claim, journey_status: newUpdate.new_journey, job_status: newUpdate.new_journey, outcome: newUpdate.new_outcome || claim?.outcome, invoice_status: claim?.invoice_status })) {
       try {
         const existing = await base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500);
         if (existing.some(u => u.starred && !u.parent_update_id)) {
@@ -253,7 +261,9 @@ export default function ClaimUpdateForm({
       : selectedContacts.map((c) => c.detail).join(', ');
     if (newUpdate.update_type === 'Status Change' && !finalDescription.trim()) {
       const parts = [];
-      if (newUpdate.new_outcome && newUpdate.new_outcome !== (claim?.outcome || getClaimOutcome(claim))) parts.push(`Outcome → ${newUpdate.new_outcome}`);
+      if (newUpdate.new_outcome === CANCELLED_OUTCOME) {
+        parts.push('Outcome → Cancelled', 'job closed');
+      } else if (newUpdate.new_outcome && newUpdate.new_outcome !== claimOutcome) parts.push(`Outcome → ${newUpdate.new_outcome}`);
       if (newUpdate.new_journey) parts.push(`Journey → ${newUpdate.new_journey}`);
       if (newUpdate.new_secondary_status) parts.push(`Secondary → ${newUpdate.new_secondary_status}`);
       if (newUpdate.new_tertiary_status) parts.push(`Tertiary → ${newUpdate.new_tertiary_status}`);

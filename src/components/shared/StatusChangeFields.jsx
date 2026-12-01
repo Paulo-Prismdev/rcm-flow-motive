@@ -10,7 +10,7 @@ import {
   suggestedInternalStatuses,
   getInternalStatusDescription,
 } from './claimStatusV2';
-import { OUTCOMES, getClaimOutcome, getOutcomeDescription } from './claimOutcome';
+import { OUTCOMES, CANCELLED_OUTCOME, getClaimOutcome, getOutcomeDescription } from './claimOutcome';
 import { useStatusConfigs } from './StatusConfigContext';
 
 // The claim status form: outcome, journey stage, then the two internal statuses.
@@ -59,6 +59,7 @@ export default function StatusChangeFields({ value, onChange, claim }) {
     configured.find(s => s.status_name === name)?.description || getInternalStatusDescription(name);
 
   const outcome = value?.outcome || getClaimOutcome(claim);
+  const isCancelled = outcome === CANCELLED_OUTCOME;
   const journeyStages = journeyStatusesForOutcome(outcome);
   const nextSteps = nextJourneySteps(value?.journey, outcome);
 
@@ -71,7 +72,13 @@ export default function StatusChangeFields({ value, onChange, claim }) {
 
     if (field === 'outcome') {
       const validStages = journeyStatusesForOutcome(v).map(s => s.name);
-      if (v === 'Total Loss') {
+      if (v === CANCELLED_OUTCOME) {
+        // A cancelled job is closed and nothing else: no journey stage, no
+        // internal statuses and no key dates belong on it.
+        next.journey = '';
+        next.secondary = '';
+        next.tertiary = '';
+      } else if (v === 'Total Loss') {
         // A write-off starts its own journey at Total Loss.
         if (!validStages.includes(next.journey)) next.journey = 'Total Loss';
       } else if (next.journey && !validStages.includes(next.journey)) {
@@ -178,15 +185,35 @@ export default function StatusChangeFields({ value, onChange, claim }) {
     </>
   );
 
+  const outcomeField = (
+    <div>
+      <label className={labelCls}>Outcome</label>
+      <select value={outcome} onChange={(e) => set('outcome', e.target.value)} className={selectCls}>
+        {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}
+      </select>
+      <p className={hintCls}>{getOutcomeDescription(outcome)}</p>
+    </div>
+  );
+
+  // A cancelled job is closed: it holds the outcome alone, so there is no other
+  // status to pick and no key date to record.
+  if (isCancelled) {
+    return (
+      <div className="space-y-3">
+        {outcomeField}
+        <div className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2">
+          <p className="text-xs text-danger-fg">
+            A cancelled job is closed. It sits in Closed → Cancelled, with no journey stage,
+            internal status or key dates — those are cleared when it is saved.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
-      <div>
-        <label className={labelCls}>Outcome</label>
-        <select value={outcome} onChange={(e) => set('outcome', e.target.value)} className={selectCls}>
-          {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}
-        </select>
-        <p className={hintCls}>{getOutcomeDescription(outcome)}</p>
-      </div>
+      {outcomeField}
 
       <div>
         <label className={labelCls}>Journey Status</label>
