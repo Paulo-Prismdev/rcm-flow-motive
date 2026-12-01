@@ -15,7 +15,7 @@ import { formatUKRegistration } from '../components/shared/formatRegistration';
 import { format } from 'date-fns';
 import { useStatusConfigs } from '../components/shared/StatusConfigContext';
 import { getJourneyColor, isExceptionJourney, SECONDARY_STATUSES, JOURNEY_STATUSES } from '@/components/shared/claimStatusV2';
-import { getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
+import { getClaimOutcome, isExceptionOutcome, isCancelledClaim, isTotalLossClaim } from '@/components/shared/claimOutcome';
 import { isClosedJourney, isUpdateTrackingClosed, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
 import { useToast } from "@/components/ui/use-toast";
 import { sanitizeClaimData } from '@/components/shared/sanitizeClaimData';
@@ -114,7 +114,10 @@ const getGroupKey = (c) => {
   // regardless of on-site markers from the original repair.
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
-  if (c.on_site_date && !c.hand_over_date) return 'On Site';
+  // A write-off never follows the repair flow: its vehicle is never handed back, so an
+  // old on-site marker must not keep it in the On Site group. It groups by its own
+  // journey instead (Total Loss, then Salvage Collected).
+  if (c.on_site_date && !c.hand_over_date && !isTotalLossClaim(c)) return 'On Site';
   if (c.journey_status && !isExceptionJourney(c.journey_status)) {
     if (c.journey_status === 'On-Site') return 'On Site';
     // "Returned to Customer" claims group by their secondary status directly
