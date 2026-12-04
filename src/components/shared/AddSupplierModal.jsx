@@ -8,6 +8,7 @@ import { base44 } from '@/api/base44Client';
 import { Loader, X, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import AddressLookupInput from './AddressLookupInput';
 import { VEHICLE_MANUFACTURERS } from './vehicleManufacturers';
+import { SUPPLIER_PART_TYPES } from './supplierParts';
 import { updateAndLog, createAndLog } from '@/components/shared/useActivityLogger';
 import { warn } from '@/lib/dialogs';
 
@@ -32,6 +33,7 @@ export default function AddSupplierModal({ isOpen, onClose, onSuccess, editingSu
     portal_password: '',
     notes: '',
     manufacturer_associations: [],
+    part_types: [],
   });
   const [newEmail, setNewEmail] = useState('');
   const [showManufacturers, setShowManufacturers] = useState(false);
@@ -56,6 +58,7 @@ export default function AddSupplierModal({ isOpen, onClose, onSuccess, editingSu
         portal_password: editingSupplier.portal_password || '',
         notes: editingSupplier.notes || '',
         manufacturer_associations: editingSupplier.manufacturer_associations || [],
+        part_types: editingSupplier.part_types || [],
       });
     }
   }, [editingSupplier]);
@@ -139,6 +142,19 @@ export default function AddSupplierModal({ isOpen, onClose, onSuccess, editingSu
     });
   };
 
+  // What the supplier actually stocks — an aftermarket supplier may only do lighting.
+  const handlePartTypeToggle = (partType) => {
+    setFormData(prev => {
+      const current = prev.part_types || [];
+      return {
+        ...prev,
+        part_types: current.includes(partType)
+          ? current.filter(p => p !== partType)
+          : [...current, partType],
+      };
+    });
+  };
+
   const handleSelectAllManufacturers = () => {
     setFormData(prev => ({
       ...prev,
@@ -184,6 +200,7 @@ export default function AddSupplierModal({ isOpen, onClose, onSuccess, editingSu
       portal_password: '',
       notes: '',
       manufacturer_associations: [],
+      part_types: [],
     });
     setNewEmail('');
     setShowManufacturers(false);
@@ -298,6 +315,34 @@ export default function AddSupplierModal({ isOpen, onClose, onSuccess, editingSu
               <option value="Reconditioned">Reconditioned Parts</option>
               <option value="Glass">Glass</option>
             </select>
+          </div>
+          <div>
+            <label className="block text-sm text-muted-foreground mb-2">Parts supplied</label>
+            <div className="neomorph-inset p-3">
+              <div className="flex flex-wrap gap-1.5">
+                {SUPPLIER_PART_TYPES.map((partType) => {
+                  const on = formData.part_types?.includes(partType);
+                  return (
+                    <button
+                      key={partType}
+                      type="button"
+                      onClick={() => handlePartTypeToggle(partType)}
+                      aria-pressed={on}
+                      className={`text-xs px-2 py-1 rounded-full border transition-colors ${
+                        on
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-card text-foreground border-input hover:bg-accent'
+                      }`}
+                    >
+                      {partType}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Tick the parts this supplier actually supplies, so they can be filtered by part
+              </p>
+            </div>
           </div>
           <div>
             <label className="block text-sm text-muted-foreground mb-2">Website</label>

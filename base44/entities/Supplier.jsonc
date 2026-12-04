@@ -31,6 +31,13 @@
       ],
       "description": "Type of parts supplied by this supplier"
     },
+    "part_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The kinds of part this supplier actually supplies (bumpers, glass, engines, cooling...). Lets the directory be filtered by part, and a mailing list built from that filter. Empty means not set yet."
+    },
     "address_line_1": {
       "type": "string",
       "description": "Street address"

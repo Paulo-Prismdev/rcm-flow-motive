@@ -17,6 +17,8 @@ import {
   Copy } from
 'lucide-react';
 import AddSupplierModal from '../components/shared/AddSupplierModal';
+import MailingListModal from '@/components/suppliers/MailingListModal';
+import { supplierPartTypes } from '@/components/shared/supplierParts';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { ArrowLeft, Search } from 'lucide-react';
@@ -28,6 +30,8 @@ export default function SupplierManagement() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterManufacturer, setFilterManufacturer] = useState('all');
+  const [filterPart, setFilterPart] = useState('all');
+  const [mailingListOpen, setMailingListOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -80,7 +84,7 @@ export default function SupplierManagement() {
           const value = values[index] || '';
 
           // Handle emails and manufacturer_associations - expect pipe-separated list
-          if (header === 'emails' || header === 'manufacturer_associations') {
+          if (header === 'emails' || header === 'manufacturer_associations' || header === 'part_types') {
             supplier[header] = value ? value.split('|').map((m) => m.trim()).filter(Boolean) : [];
           } else {
             supplier[header] = value;
@@ -107,14 +111,14 @@ export default function SupplierManagement() {
   };
 
   const handleExportCSV = () => {
-    const headers = ['name', 'contact_name', 'phone', 'emails', 'part_supply_type', 'address_line_1', 'address_line_2', 'town', 'county', 'postcode', 'website', 'account_number', 'portal_username', 'portal_password', 'manufacturer_associations', 'notes'];
+    const headers = ['name', 'contact_name', 'phone', 'emails', 'part_supply_type', 'part_types', 'address_line_1', 'address_line_2', 'town', 'county', 'postcode', 'website', 'account_number', 'portal_username', 'portal_password', 'manufacturer_associations', 'notes'];
     const csvContent = [
     headers.join(','),
     ...suppliers.map((s) =>
     headers.map((h) => {
       const value = s[h];
       // Join emails and manufacturer_associations with pipe separator
-      if ((h === 'emails' || h === 'manufacturer_associations') && Array.isArray(value)) {
+      if ((h === 'emails' || h === 'manufacturer_associations' || h === 'part_types') && Array.isArray(value)) {
         return value.join('|');
       }
       // Backward compatibility: if old 'email' field exists, migrate it
@@ -141,6 +145,9 @@ export default function SupplierManagement() {
   const allManufacturers = suppliers.flatMap((s) => s.manufacturer_associations || []).filter(Boolean);
   const uniqueManufacturers = [...new Set(allManufacturers)].sort();
 
+  // The parts any supplier carries, for the part filter.
+  const uniquePartTypes = supplierPartTypes(suppliers);
+
   const filteredSuppliers = suppliers.filter((supplier) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = !term ||
@@ -160,7 +167,9 @@ export default function SupplierManagement() {
     const matchesManufacturer = filterManufacturer === 'all' ||
     supplier.manufacturer_associations && supplier.manufacturer_associations.includes(filterManufacturer);
 
-    return matchesSearch && matchesType && matchesManufacturer;
+    const matchesPart = filterPart === 'all' || (supplier.part_types || []).includes(filterPart);
+
+    return matchesSearch && matchesType && matchesManufacturer && matchesPart;
   });
 
   return (
@@ -172,6 +181,16 @@ export default function SupplierManagement() {
           queryClient.invalidateQueries({ queryKey: ['suppliers'] });
         }}
         editingSupplier={editingSupplier} />
+
+      <MailingListModal
+        isOpen={mailingListOpen}
+        onClose={() => setMailingListOpen(false)}
+        suppliers={filteredSuppliers}
+        filterLabel={[
+          filterType !== 'all' ? filterType : '',
+          filterPart !== 'all' ? filterPart : '',
+          filterManufacturer !== 'all' ? filterManufacturer : '',
+        ].filter(Boolean).join(' · ')} />
       
 
       <div className="neomorph p-4">
@@ -215,6 +234,15 @@ export default function SupplierManagement() {
               <Download className="w-4 h-4" />
               Export CSV
             </Button>
+            <Button
+              onClick={() => setMailingListOpen(true)}
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={filteredSuppliers.length === 0}>
+              <Mail className="w-4 h-4" />
+              Mailing list
+            </Button>
             <Button onClick={() => setIsAddModalOpen(true)} size="sm" className="gap-1.5">
               <Plus className="w-4 h-4" />
               Add supplier
@@ -257,7 +285,18 @@ export default function SupplierManagement() {
             <option key={mfr} value={mfr}>{mfr}</option>
             )}
           </select>
-          {(filterManufacturer !== 'all' || filterType !== 'all' || searchTerm) &&
+          <select
+            value={filterPart}
+            onChange={(e) => setFilterPart(e.target.value)}
+            aria-label="Part supplied"
+            className="h-8 rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground min-w-[170px]">
+            
+            <option value="all">All parts</option>
+            {uniquePartTypes.map((partType) =>
+            <option key={partType} value={partType}>{partType}</option>
+            )}
+          </select>
+          {(filterManufacturer !== 'all' || filterType !== 'all' || filterPart !== 'all' || searchTerm) &&
           <Button
             variant="ghost"
             size="sm"
@@ -265,6 +304,7 @@ export default function SupplierManagement() {
               setSearchTerm('');
               setFilterType('all');
               setFilterManufacturer('all');
+              setFilterPart('all');
             }}
             className="w-fit">
             
