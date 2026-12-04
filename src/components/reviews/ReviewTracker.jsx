@@ -164,13 +164,13 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
             {mode === '' && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-muted-foreground mr-1">How did the call go?</span>
-                <Button size="sm" disabled={busy || !canEdit} onClick={() => setMode('good')} className="gap-1.5 bg-success-fg hover:bg-success-fg/90 text-white"><ThumbsUp className="w-4 h-4" /> Good</Button>
+                <Button size="sm" disabled={busy || !canEdit} onClick={() => setMode('good')} className="gap-1.5 bg-success-fg hover:opacity-90 text-white"><ThumbsUp className="w-4 h-4" /> Good</Button>
                 <Button size="sm" variant="outline" disabled={busy || !canEdit} onClick={() => setMode('bad')} className="gap-1.5 text-danger-fg"><ThumbsDown className="w-4 h-4" /> Bad</Button>
               </div>
             )}
 
             {mode === 'good' && (
-              <div className="rounded-lg border border-border bg-success-bg/40 p-3 space-y-2.5">
+              <div className="rounded-lg border border-border bg-success-bg p-3 space-y-2.5">
                 <p className="text-xs font-semibold text-success-fg">Good feedback. Send the review links?</p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" disabled={busy} onClick={() => setCheck('happy')} className="gap-1.5"><Send className="w-4 h-4" /> Yes, send review links</Button>
@@ -181,7 +181,7 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
             )}
 
             {mode === 'good_no_links' && (
-              <div className="rounded-lg border border-border bg-success-bg/40 p-3 space-y-2.5">
+              <div className="rounded-lg border border-border bg-success-bg p-3 space-y-2.5">
                 <ReasonPicker label="Good feedback, but why aren’t we sending the links?" reasons={NO_LINK_REASONS} value={noLinkReason} onChange={setNoLinkReason} />
                 <p className="text-[11px] text-muted-foreground">This still counts as good feedback in the reports.</p>
                 {needsNote(noLinkReason) && <p className="text-xs text-muted-foreground">Add a note above to explain.</p>}
@@ -193,7 +193,7 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
             )}
 
             {mode === 'bad' && (
-              <div className="rounded-lg border border-danger-fg/30 bg-danger-bg/40 p-3 space-y-2.5">
+              <div className="rounded-lg border border-border bg-danger-bg p-3 space-y-2.5">
                 <ReasonPicker label="Why was the feedback bad?" reasons={UNHAPPY_REASONS} value={reason} onChange={setReason} tone="danger" />
                 {needsNote(reason) && <p className="text-xs text-muted-foreground">Add a note above to say what the issue is.</p>}
                 <div className="flex flex-wrap gap-2">
@@ -205,7 +205,7 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
           </div>
         )}
         {check === 'not_happy' && (
-          <p className="mt-2 text-xs text-danger-fg">No review links should be sent. Resolve the client’s concern on the claim first.</p>
+          <p className="mt-2 text-xs text-danger-fg">Bad feedback: don’t send review links. Resolve the client’s concern on the claim first.</p>
         )}
       </Step>
 
