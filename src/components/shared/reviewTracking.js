@@ -106,17 +106,22 @@ export function overdueInfo(claim) {
 
 /** Totals for the tiles at the top of the Reviews page. */
 export function reviewTotals(claims) {
-  const t = { returned: 0, to_call: 0, to_send: 0, awaiting: 0, reviewed: 0, not_happy: 0, declined: 0, overdue: 0, sent: 0, withReview: 0, trustpilot: 0, google: 0 };
+  const t = { returned: 0, to_call: 0, to_send: 0, awaiting: 0, reviewed: 0, not_happy: 0, declined: 0, overdue: 0, sent: 0, sentReviewed: 0, withReview: 0, trustpilot: 0, google: 0 };
   for (const c of claims) {
     t.returned += 1;
     t[reviewStage(c)] += 1;
     if (overdueInfo(c).overdue) t.overdue += 1;
-    if (linksSent(c)) t.sent += 1;
+    if (linksSent(c)) {
+      t.sent += 1;
+      // Conversion only counts reviews from jobs we actually sent links to; a review
+      // recorded without links (e.g. a recurring client's single review) is left out.
+      if (receivedCount(c) > 0) t.sentReviewed += 1;
+    }
     if (receivedCount(c) > 0) t.withReview += 1;
     if (received(c, 'trustpilot')) t.trustpilot += 1;
     if (received(c, 'google')) t.google += 1;
   }
-  t.conversion = t.sent ? Math.round((t.withReview / t.sent) * 100) : null;
+  t.conversion = t.sent ? Math.round((t.sentReviewed / t.sent) * 100) : null;
   return t;
 }
 
