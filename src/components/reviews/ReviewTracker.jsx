@@ -233,7 +233,14 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
                   </button>
                 ))}
               </div>
-              <Button size="sm" disabled={busy || !canEdit} onClick={markSent} className="gap-1.5"><Send className="w-4 h-4" /> Mark links as sent</Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" disabled={busy || !canEdit || !method || !chosen.length} onClick={markSent} className="gap-1.5"><Send className="w-4 h-4" /> Mark links as sent</Button>
+                {(!method || !chosen.length) && (
+                  <span className="text-xs text-warning-fg">
+                    {!chosen.length ? 'Tick at least one review site above' : 'Choose how you sent them (Text, WhatsApp, Email…) first'}
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </Step>
