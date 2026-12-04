@@ -162,6 +162,9 @@ export default function DirectoryTab() {
                           <Receipt className="w-2.5 h-2.5" /> VAT &amp; Excess handled
                         </span>
                       )}
+                      {isClientTagged(r) && r.uses_agile_fnol === true && (
+                        <span className="inline-flex items-center mt-1 ml-1 px-1.5 py-0.5 rounded-full bg-info-bg text-info-fg text-xs font-semibold">Agile FNOL</span>
+                      )}
                     </div>
                     <button onClick={(e) => { e.stopPropagation(); handleDelete(r); }} className="p-1.5 rounded-md text-muted-foreground hover:text-danger-fg hover:bg-danger-bg flex-shrink-0" title="Remove" aria-label="Remove">
                       <Trash2 className="w-4 h-4" />
