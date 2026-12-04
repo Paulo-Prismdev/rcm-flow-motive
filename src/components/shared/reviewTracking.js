@@ -1,0 +1,144 @@
+import { isTotalLossClaim } from './totalLoss';
+import { isCancelledClaim } from './claimOutcome';
+
+/**
+ * Review tracking: once a repaired vehicle is back with the client, the handler
+ * calls to check they are happy, and if they are, sends our Trustpilot and Google
+ * links by whatever route suits them. Nothing is sent from the system: this only
+ * records each step, so we can see who is still to be called, who has the links
+ * and who has left a review.
+ */
+
+export const PLATFORMS = [
+  { id: 'trustpilot', name: 'Trustpilot', configKey: 'review_link_trustpilot', logoKey: 'review_logo_trustpilot' },
+  { id: 'google', name: 'Google', configKey: 'review_link_google', logoKey: 'review_logo_google' },
+];
+
+export const SEND_METHODS = ['Text', 'WhatsApp', 'Email', 'Phone call', 'Other'];
+
+// Days before a step shows as overdue.
+export const CALL_DUE_DAYS = 3;
+export const REVIEW_DUE_DAYS = 7;
+
+const DAY = 24 * 60 * 60 * 1000;
+const dayOnly = (d) => (d ? String(d).slice(0, 10) : '');
+export const today = () => new Date().toISOString().slice(0, 10);
+export const daysSince = (date) => {
+  const d = dayOnly(date);
+  if (!d) return null;
+  return Math.floor((Date.parse(today()) - Date.parse(d)) / DAY);
+};
+const laterOf = (a, b) => {
+  const x = dayOnly(a); const y = dayOnly(b);
+  if (!x) return y; if (!y) return x;
+  return x > y ? x : y;
+};
+
+/** The date the repaired vehicle went back to the client, or '' if it hasn't yet. */
+export function returnedDate(claim) {
+  if (!claim || isTotalLossClaim(claim) || isCancelledClaim(claim)) return '';
+  const stage = claim.journey_status || claim.job_status;
+  // Back in for rectification: wait for the rectification hand-over.
+  if (stage === 'Rectification' && !claim.rectification_hand_over_date) return '';
+  return laterOf(claim.hand_over_date, claim.rectification_hand_over_date);
+}
+
+export const isReviewable = (claim) => !!returnedDate(claim);
+
+export const linksSent = (claim) => !!claim?.review_links_sent_date;
+export const sentPlatforms = (claim) => {
+  const list = Array.isArray(claim?.review_links_platforms) ? claim.review_links_platforms : [];
+  return list.length ? list : (linksSent(claim) ? PLATFORMS.map((p) => p.id) : []);
+};
+export const received = (claim, id) => !!claim?.[`review_${id}_received`];
+export const receivedCount = (claim) => PLATFORMS.filter((p) => received(claim, p.id)).length;
+
+export const STAGES = [
+  { id: 'to_call', label: 'To call', tone: 'info', hint: 'Check the client is happy with the repair' },
+  { id: 'to_send', label: 'Ready to send', tone: 'info', hint: 'Client is happy: send the review links' },
+  { id: 'awaiting', label: 'Awaiting review', tone: 'warning', hint: 'Links sent, no review seen yet' },
+  { id: 'reviewed', label: 'Reviewed', tone: 'success', hint: 'Review left' },
+  { id: 'not_happy', label: 'Not happy', tone: 'danger', hint: 'Client not happy with the repair' },
+  { id: 'declined', label: 'No review wanted', tone: 'muted', hint: 'Client happy but did not want to leave a review' },
+];
+export const stageInfo = (id) => STAGES.find((s) => s.id === id) || STAGES[0];
+
+/** Where a returned job is in the review process. */
+export function reviewStage(claim) {
+  const check = claim?.review_check_status || '';
+  if (check === 'not_happy') return 'not_happy';
+  if (check === 'declined') return 'declined';
+  if (receivedCount(claim) > 0) {
+    // Every link we sent has a review against it: done. One of two still open: awaiting.
+    const open = sentPlatforms(claim).some((id) => !received(claim, id));
+    return open ? 'awaiting' : 'reviewed';
+  }
+  if (linksSent(claim)) return 'awaiting';
+  if (check === 'happy') return 'to_send';
+  return 'to_call';
+}
+
+/** Overdue: no call 3 days after return, or no review 7 days after the links went. */
+export function overdueInfo(claim) {
+  const stage = reviewStage(claim);
+  if (stage === 'to_call') {
+    const d = daysSince(returnedDate(claim));
+    if (d !== null && d > CALL_DUE_DAYS) return { overdue: true, label: `Returned ${d} days ago, not called` };
+  }
+  if (stage === 'awaiting' && receivedCount(claim) === 0) {
+    const d = daysSince(claim.review_links_sent_date);
+    if (d !== null && d > REVIEW_DUE_DAYS) return { overdue: true, label: `Links sent ${d} days ago, no review yet` };
+  }
+  return { overdue: false, label: '' };
+}
+
+/** Totals for the tiles at the top of the Reviews page. */
+export function reviewTotals(claims) {
+  const t = { returned: 0, to_call: 0, to_send: 0, awaiting: 0, reviewed: 0, not_happy: 0, declined: 0, overdue: 0, sent: 0, withReview: 0, trustpilot: 0, google: 0 };
+  for (const c of claims) {
+    t.returned += 1;
+    t[reviewStage(c)] += 1;
+    if (overdueInfo(c).overdue) t.overdue += 1;
+    if (linksSent(c)) t.sent += 1;
+    if (receivedCount(c) > 0) t.withReview += 1;
+    if (received(c, 'trustpilot')) t.trustpilot += 1;
+    if (received(c, 'google')) t.google += 1;
+  }
+  t.conversion = t.sent ? Math.round((t.withReview / t.sent) * 100) : null;
+  return t;
+}
+
+/** The review links and logos held in Settings (AppConfig). */
+export function readReviewConfig(configs = []) {
+  const get = (key) => configs.find((c) => c.config_key === key)?.config_value || '';
+  return Object.fromEntries(PLATFORMS.map((p) => [p.id, { ...p, link: get(p.configKey), logo: get(p.logoKey) }]));
+}
+
+const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || '';
+
+/** A ready-to-paste message with the chosen links, in the client's name. */
+export function reviewMessage(claim, config, platformIds) {
+  const name = firstName(claim?.client_name);
+  const lines = platformIds
+    .map((id) => config[id])
+    .filter((p) => p?.link)
+    .map((p) => `${p.name}: ${p.link}`);
+  return [
+    `Hi${name ? ` ${name}` : ''},`,
+    '',
+    'Thank you for choosing RCM Automotive. We’re really pleased you’re happy with the repair to your vehicle.',
+    'If you have a minute, we’d be very grateful if you could leave us a short review. It makes a big difference to us.',
+    '',
+    ...lines,
+    '',
+    'Many thanks,',
+    'The RCM Automotive team',
+  ].join('\n');
+}
+
+export const fmtDate = (d) => {
+  const x = dayOnly(d);
+  if (!x) return '';
+  const [y, m, day] = x.split('-');
+  return `${day}/${m}/${y}`;
+};
