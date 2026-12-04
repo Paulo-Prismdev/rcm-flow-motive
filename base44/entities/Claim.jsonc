@@ -1126,6 +1126,75 @@
     "acg_fee_percent": {
       "type": "number",
       "description": "ACG's charge in percentage points, stamped when the claim was ticked as ACG (taken off our referral fee %)."
+    },
+    "review_check_status": {
+      "type": "string",
+      "enum": [
+        "",
+        "happy",
+        "not_happy",
+        "declined"
+      ],
+      "description": "Review tracking: outcome of the satisfaction call after the vehicle is returned (happy, not happy, or happy but declined to leave a review)"
+    },
+    "review_check_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Review tracking: date the client was called to check they are happy with the repair"
+    },
+    "review_check_by": {
+      "type": "string",
+      "description": "Review tracking: who made the satisfaction call"
+    },
+    "review_check_note": {
+      "type": "string",
+      "description": "Review tracking: note from the satisfaction call"
+    },
+    "review_links_sent_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Review tracking: date the review links were sent to the client"
+    },
+    "review_links_sent_by": {
+      "type": "string",
+      "description": "Review tracking: who sent the review links"
+    },
+    "review_links_sent_via": {
+      "type": "string",
+      "description": "Review tracking: how the links were sent (Text, WhatsApp, Email, Phone call, Other)"
+    },
+    "review_links_platforms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Review tracking: which review links were sent (trustpilot, google)"
+    },
+    "review_trustpilot_received": {
+      "type": "boolean",
+      "description": "Review tracking: client has left a Trustpilot review"
+    },
+    "review_trustpilot_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Review tracking: date the Trustpilot review was seen"
+    },
+    "review_trustpilot_rating": {
+      "type": "number",
+      "description": "Review tracking: Trustpilot star rating (1-5), optional"
+    },
+    "review_google_received": {
+      "type": "boolean",
+      "description": "Review tracking: client has left a Google review"
+    },
+    "review_google_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Review tracking: date the Google review was seen"
+    },
+    "review_google_rating": {
+      "type": "number",
+      "description": "Review tracking: Google star rating (1-5), optional"
     }
   },
   "required": [],
