@@ -1135,7 +1135,7 @@
         "not_happy",
         "declined"
       ],
-      "description": "Review tracking: outcome of the satisfaction call after the vehicle is returned (happy, not happy, or happy but declined to leave a review)"
+      "description": "Review tracking: outcome of the satisfaction call. happy = good, send review links; declined = good, links not sent (see review_no_link_reason); not_happy = bad feedback (see review_unhappy_reason)."
     },
     "review_check_date": {
       "type": "string",
@@ -1153,6 +1153,10 @@
     "review_unhappy_reason": {
       "type": "string",
       "description": "Review tracking: why the client was not happy with the repair (Quality of repair, Paint / colour match, Damage not fully repaired, Took too long, Communication, Vehicle returned dirty, Courtesy car, Other)"
+    },
+    "review_no_link_reason": {
+      "type": "string",
+      "description": "Review tracking: good feedback but review links not sent - why (Client not keen on leaving reviews, Good but not confident enough to ask, Business client - reviews handled centrally, Other)"
     },
     "review_links_sent_date": {
       "type": "string",
