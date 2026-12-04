@@ -1,0 +1,122 @@
+{
+  "name": "AgileStatement",
+  "type": "object",
+  "properties": {
+    "month": {
+      "type": "string",
+      "description": "Month the Agile report covers, YYYY-MM"
+    },
+    "file_url": {
+      "type": "string",
+      "description": "The uploaded Agile monthly report"
+    },
+    "file_name": {
+      "type": "string"
+    },
+    "uploaded_by": {
+      "type": "string"
+    },
+    "uploaded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rows": {
+      "type": "array",
+      "description": "Lines read from the report: { reg, date, reference, client, amount, claim_id, job_number, status }",
+      "items": {
+        "type": "object"
+      }
+    },
+    "report_total": {
+      "type": "number",
+      "description": "Total charged on the report (ex VAT where the report shows it)"
+    },
+    "fee_at_upload": {
+      "type": "number",
+      "description": "Standard Agile fee per claim (ex VAT) when the report was checked"
+    },
+    "invoice_number": {
+      "type": "string"
+    },
+    "invoice_amount": {
+      "type": "number",
+      "description": "Amount Agile invoiced for the month (ex VAT)"
+    },
+    "invoice_received_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "paid": {
+      "type": "boolean",
+      "default": false
+    },
+    "paid_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "month"
+  ],
+  "rls": {
+    "create": {
+      "$and": [
+        {
+          "user_condition": {
+            "data.user_type": "internal"
+          }
+        },
+        {
+          "user_condition": {
+            "data.twofa_verified": true
+          }
+        }
+      ]
+    },
+    "read": {
+      "$and": [
+        {
+          "user_condition": {
+            "data.user_type": "internal"
+          }
+        },
+        {
+          "user_condition": {
+            "data.twofa_verified": true
+          }
+        }
+      ]
+    },
+    "update": {
+      "$and": [
+        {
+          "user_condition": {
+            "data.user_type": "internal"
+          }
+        },
+        {
+          "user_condition": {
+            "data.twofa_verified": true
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$and": [
+        {
+          "user_condition": {
+            "data.user_type": "internal"
+          }
+        },
+        {
+          "user_condition": {
+            "data.twofa_verified": true
+          }
+        }
+      ]
+    }
+  }
+}
