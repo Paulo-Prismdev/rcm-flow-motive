@@ -180,6 +180,22 @@ function ReferrerDetailModal({ company, onClose, onUpdated }) {
                   <Label htmlFor="referrer-vat">VAT registered</Label>
                 </div>
                 <p className="text-xs text-muted-foreground">A non-VAT referrer's invoices carry no VAT — their fee alone is expected.</p>
+                <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <Checkbox id="referrer-agile" checked={formData.uses_agile_fnol === true} onCheckedChange={(v) => set("uses_agile_fnol", v === true)} className="mt-0.5" />
+                    <div>
+                      <Label htmlFor="referrer-agile">Uses our Agile FNOL system</Label>
+                      <p className="text-xs text-muted-foreground">Agile charge us for each of this referrer’s claims (not cancelled). Checked on the Agile FNOL page.</p>
+                    </div>
+                  </div>
+                  {formData.uses_agile_fnol === true && (
+                    <div className="flex items-center gap-2 pl-6">
+                      <Label htmlFor="referrer-agile-fee" className="text-xs">Own fee per claim £</Label>
+                      <Input id="referrer-agile-fee" type="number" min="0" step="0.01" value={formData.agile_fnol_fee ?? ""} onChange={(e) => set("agile_fnol_fee", e.target.value === "" ? null : Number(e.target.value))} placeholder="Standard" className="neomorph-inset w-28 h-8" />
+                      <span className="text-xs text-muted-foreground">ex VAT, leave empty for the standard fee</span>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -221,6 +237,9 @@ function ReferrerDetailModal({ company, onClose, onUpdated }) {
             )}
             {(company.company_type || "referrer") === "referrer" && (
               <div><p className="text-xs text-muted-foreground">VAT status</p><p className="text-sm font-medium">{company.vat_registered === false ? "Not VAT registered — invoices carry no VAT" : "VAT registered"}</p></div>
+            )}
+            {company.uses_agile_fnol === true && (
+              <div><p className="text-xs text-muted-foreground">Agile FNOL</p><p className="text-sm font-medium">Uses our Agile FNOL system{Number(company.agile_fnol_fee) > 0 ? ` · £${Number(company.agile_fnol_fee).toFixed(2)} per claim` : ' · standard fee'}</p></div>
             )}
             {company.portal_sections?.length > 0 && (
               <div><p className="text-xs text-muted-foreground">Portal Access</p><div className="flex flex-wrap gap-1 mt-1">{company.portal_sections.map(s => <span key={s} className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{s}</span>)}</div></div>
