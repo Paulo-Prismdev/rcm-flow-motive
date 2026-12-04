@@ -101,6 +101,15 @@
       "type": "boolean",
       "default": true,
       "description": "Whether this referrer is VAT registered. Only a VAT registered referrer's invoice to us carries VAT — a non-VAT referrer invoices their fee alone, so no VAT is expected on it."
+    },
+    "uses_agile_fnol": {
+      "type": "boolean",
+      "default": false,
+      "description": "Referrer reports claims through our Agile FNOL system: Agile charge us for each of their claims (not cancelled), checked on the Agile FNOL page."
+    },
+    "agile_fnol_fee": {
+      "type": "number",
+      "description": "Agile FNOL fee per claim (ex VAT) for this referrer, where it differs from the standard fee. Empty = standard fee."
     }
   },
   "required": [

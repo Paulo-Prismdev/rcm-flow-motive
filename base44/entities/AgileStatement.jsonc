@@ -42,6 +42,24 @@
       "type": "number",
       "description": "Amount Agile invoiced for the month (ex VAT)"
     },
+    "invoice_vat": {
+      "type": "number"
+    },
+    "invoice_total": {
+      "type": "number",
+      "description": "Invoice total including VAT - what we pay"
+    },
+    "invoice_issue_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "invoice_due_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "invoice_file_url": {
+      "type": "string"
+    },
     "invoice_received_date": {
       "type": "string",
       "format": "date"

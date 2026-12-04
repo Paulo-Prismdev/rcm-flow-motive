@@ -110,6 +110,10 @@
       "default": false,
       "description": "Client reports through our Agile FNOL system. Client-only: every claim for them (not cancelled) is expected to be charged by Agile, and checked against Agile's monthly report on the Agile FNOL page."
     },
+    "agile_fnol_fee": {
+      "type": "number",
+      "description": "Agile FNOL fee per claim (ex VAT) for this client, where it differs from the standard fee. Empty = standard fee."
+    },
     "insurer": {
       "type": "string",
       "description": "The third party's own insurer — third-party detail"
