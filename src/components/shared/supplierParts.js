@@ -46,8 +46,10 @@ export function supplierEmails(supplier) {
  */
 export function supplierMailingList(suppliers, separator = '; ') {
   // Placeholder addresses left by the directory import (name@example.com) would only
-  // bounce, so they never reach the To field.
+  // bounce, and a no-reply mailbox is never read, so neither reaches the To field.
+  // Both are still kept on the supplier record itself.
   const emails = [...new Set(suppliers.flatMap(supplierEmails))]
-    .filter((e) => !/@example\.(com|org|net)$/i.test(e));
+    .filter((e) => !/@example\.(com|org|net)$/i.test(e))
+    .filter((e) => !/^(no-?reply|do-?not-?reply|no-?response)@/i.test(e));
   return emails.join(separator);
 }
