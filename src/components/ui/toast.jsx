@@ -68,7 +68,7 @@ const ToastClose = React.forwardRef(({ className, onClick, ...props }, ref) => (
     ref={ref}
     type="button"
     className={cn(
-      "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-100 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-danger-fg/70 group-[.destructive]:hover:text-danger-fg group-[.destructive]:focus:ring-destructive",
+      "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-100 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-danger-fg group-[.destructive]:hover:text-danger-fg group-[.destructive]:focus:ring-destructive",
       className
     )}
     toast-close=""
