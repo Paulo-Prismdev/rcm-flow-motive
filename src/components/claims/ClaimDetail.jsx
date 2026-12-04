@@ -51,6 +51,7 @@ import CreditRepairInstructionModal from './CreditRepairInstructionModal';
 import PurchaseOrderDialog from './financials/PurchaseOrderDialog';
 import ClaimReferrerForm from './ClaimReferrerForm';
 import ClaimFinancials from './financials/ClaimFinancials';
+import ClaimReviewsPanel from '../reviews/ClaimReviewsPanel';
 import { isTotalLossClaim } from '@/components/shared/totalLoss';
 import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim, isExceptionOutcome } from '@/components/shared/claimOutcome';
 import ArchiveClaimDialog from './ArchiveClaimDialog';
@@ -574,6 +575,7 @@ const DETAIL_SECTIONS = [
   { id: 'dates', label: 'Key dates', icon: Calendar },
   { id: 'estimate', label: 'Estimate', icon: Calculator },
   { id: 'financials', label: 'Financials', icon: DollarSign },
+  { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'client', label: 'Client details', icon: Users },
   { id: 'insurance', label: 'Client insurance', icon: Shield },
   { id: 'driver', label: 'Repair contact (driver)', icon: User },
@@ -1517,6 +1519,15 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
           >
             <div className="rounded-2xl bg-card shadow-card p-4 md:p-5">
               <ClaimFinancials claim={claim} currentUser={currentUser} onUpdate={handleUpdate} showInvoicing={isInternalUser} />
+            </div>
+          </SectionShell>
+        );
+
+      case 'reviews':
+        return (
+          <SectionShell title="Reviews" icon={Star}>
+            <div className="rounded-2xl bg-card shadow-card p-4 md:p-5">
+              <ClaimReviewsPanel claim={claim} currentUser={currentUser} onUpdate={handleUpdate} canEdit={canEdit && isInternalUser} />
             </div>
           </SectionShell>
         );
