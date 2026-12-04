@@ -1,5 +1,6 @@
 import React from 'react';
-import { PLATFORMS } from '@/components/shared/reviewTracking';
+import { PLATFORMS, describeReviewChange } from '@/components/shared/reviewTracking';
+import { logActivity } from '@/components/shared/useActivityLogger';
 import useReviewConfig from './useReviewConfig';
 import ReviewTracker from './ReviewTracker';
 import { PlatformBadge } from './ReviewBits';
@@ -7,6 +8,13 @@ import { PlatformBadge } from './ReviewBits';
 /** The claim's Reviews section: the same tracker the Reviews page uses. */
 export default function ClaimReviewsPanel({ claim, currentUser, onUpdate, canEdit }) {
   const { config } = useReviewConfig();
+  const userName = currentUser?.full_name || currentUser?.email || '';
+  // Saved on the claim; the history gets one plain line per step instead of raw field changes.
+  const save = async (patch) => {
+    await onUpdate(patch, { skipFieldLog: true });
+    const line = describeReviewChange(patch);
+    if (line) logActivity({ parentId: claim.id, parentType: 'Claim', action: 'update', fieldName: 'Reviews', description: `${line}${userName ? ` (${userName})` : ''}` });
+  };
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-1.5">
@@ -15,8 +23,8 @@ export default function ClaimReviewsPanel({ claim, currentUser, onUpdate, canEdi
       <ReviewTracker
         claim={claim}
         config={config}
-        userName={currentUser?.full_name || currentUser?.email || ''}
-        onUpdate={onUpdate}
+        userName={userName}
+        onUpdate={save}
         canEdit={canEdit}
       />
     </div>
