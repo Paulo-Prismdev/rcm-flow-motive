@@ -111,8 +111,8 @@ export default function Reviews() {
       <ReviewLinksCard config={config} configs={configs} canManage={canManage} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        <Tile label="To call" value={totals.to_call} sub="Check they’re happy" {...tile('to_call')} />
-        <Tile label="Ready to send" value={totals.to_send} sub="Happy, links not sent" {...tile('to_send')} />
+        <Tile label="To call" value={totals.to_call} sub="Good or bad feedback?" {...tile('to_call')} />
+        <Tile label="Ready to send" value={totals.to_send} sub="Good, links not sent yet" {...tile('to_send')} />
         <Tile label="Awaiting review" value={totals.awaiting} sub="Links sent" {...tile('awaiting')} />
         <Tile label="Overdue" value={totals.overdue} tone={totals.overdue ? 'warning' : ''} sub="Call or review late" {...tile('overdue')} />
         <Tile label="Reviews received" value={totals.withReview} tone="success" sub={`Trustpilot ${totals.trustpilot} · Google ${totals.google}`} {...tile('reviewed')} />
@@ -121,7 +121,7 @@ export default function Reviews() {
       {totals.not_happy > 0 && (
         <button type="button" onClick={() => setFilter('not_happy')} className="w-full text-left rounded-xl bg-danger-bg text-danger-fg px-3 py-2 text-sm font-medium flex items-center gap-2">
           <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-          {totals.not_happy} client{totals.not_happy === 1 ? '' : 's'} not happy with the repair
+          {totals.not_happy} job{totals.not_happy === 1 ? '' : 's'} with bad feedback
         </button>
       )}
 
@@ -158,7 +158,7 @@ export default function Reviews() {
                     <div className="min-w-0 flex-1 basis-56">
                       <div className="text-sm font-semibold truncate">{c.job_number || 'Claim'} · {c.client_name || 'No client name'}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {[c.reg, c.bodyshop, stage === 'not_happy' && c.review_unhappy_reason ? `Reason: ${c.review_unhappy_reason}` : ''].filter(Boolean).join(' · ')}
+                        {[c.reg, c.bodyshop, stage === 'not_happy' && c.review_unhappy_reason ? `Reason: ${c.review_unhappy_reason}` : '', stage === 'declined' && c.review_no_link_reason ? `No links: ${c.review_no_link_reason}` : ''].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <div className="text-xs text-muted-foreground w-28">Returned {fmtDate(returnedDate(c))}</div>
