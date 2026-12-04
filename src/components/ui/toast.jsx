@@ -27,8 +27,11 @@ const toastVariants = cva(
     variants: {
       variant: {
         default: "text-foreground",
+        // The glass background (fm-glass-menu) wins over a bg utility, so an error
+        // toast keeps the glass and says it in red text with a red edge; white text
+        // on it was unreadable.
         destructive:
-          "destructive group border-destructive bg-destructive text-destructive-foreground",
+          "destructive group border-l-4 !border-l-[hsl(var(--destructive))] text-danger-fg",
       },
     },
     defaultVariants: {
@@ -65,7 +68,7 @@ const ToastClose = React.forwardRef(({ className, onClick, ...props }, ref) => (
     ref={ref}
     type="button"
     className={cn(
-      "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-100 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-red-300 group-[.destructive]:hover:text-red-50 group-[.destructive]:focus:ring-red-400 group-[.destructive]:focus:ring-offset-red-600",
+      "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-100 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-danger-fg/70 group-[.destructive]:hover:text-danger-fg group-[.destructive]:focus:ring-destructive",
       className
     )}
     toast-close=""
