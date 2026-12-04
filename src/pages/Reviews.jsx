@@ -16,6 +16,7 @@ import {
 import useReviewConfig from '@/components/reviews/useReviewConfig';
 import ReviewLinksCard from '@/components/reviews/ReviewLinksCard';
 import ReviewTracker from '@/components/reviews/ReviewTracker';
+import FeedbackDashboard from '@/components/reviews/FeedbackDashboard';
 import { PlatformBadge, StageBadge } from '@/components/reviews/ReviewBits';
 
 const FILTERS = [
@@ -105,6 +106,8 @@ export default function Reviews() {
         filters={<div className="flex items-center gap-1.5">{PLATFORMS.map((p) => <PlatformBadge key={p.id} platform={config[p.id]} size="sm" />)}</div>}
       />
 
+      {!isLoading && <FeedbackDashboard claims={returned} config={config} />}
+
       <ReviewLinksCard config={config} configs={configs} canManage={canManage} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -155,7 +158,7 @@ export default function Reviews() {
                     <div className="min-w-0 flex-1 basis-56">
                       <div className="text-sm font-semibold truncate">{c.job_number || 'Claim'} · {c.client_name || 'No client name'}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {[c.reg, c.bodyshop].filter(Boolean).join(' · ')}
+                        {[c.reg, c.bodyshop, stage === 'not_happy' && c.review_unhappy_reason ? `Reason: ${c.review_unhappy_reason}` : ''].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <div className="text-xs text-muted-foreground w-28">Returned {fmtDate(returnedDate(c))}</div>
