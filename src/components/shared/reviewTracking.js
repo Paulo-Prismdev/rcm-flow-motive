@@ -190,7 +190,7 @@ export function describeReviewChange(patch = {}) {
 export function feedbackStats(claims, { from = '', to = '' } = {}) {
   const inRange = (d) => { const x = dayOnly(d); return !!x && (!from || x >= from) && (!to || x <= to); };
   const s = {
-    calls: 0, happy: 0, notHappy: 0, declined: 0, linksSent: 0, reviews: 0,
+    calls: 0, happy: 0, notHappy: 0, declined: 0, linksSent: 0, reviews: 0, jobsReviewed: 0,
     reasons: Object.fromEntries(UNHAPPY_REASONS.map((r) => [r, 0])),
     platforms: Object.fromEntries(PLATFORMS.map((p) => [p.id, { count: 0, rated: 0, total: 0, stars: [0, 0, 0, 0, 0] }])),
   };
@@ -205,7 +205,10 @@ export function feedbackStats(claims, { from = '', to = '' } = {}) {
         s.reasons[r] += 1;
       }
     }
-    if (c.review_links_sent_date && inRange(c.review_links_sent_date)) s.linksSent += 1;
+    if (c.review_links_sent_date && inRange(c.review_links_sent_date)) {
+      s.linksSent += 1;
+      if (PLATFORMS.some((p) => c[`review_${p.id}_received`])) s.jobsReviewed += 1;
+    }
     for (const p of PLATFORMS) {
       if (!c[`review_${p.id}_received`] || !inRange(c[`review_${p.id}_date`])) continue;
       const st = s.platforms[p.id];
@@ -219,7 +222,8 @@ export function feedbackStats(claims, { from = '', to = '' } = {}) {
   s.positive = s.happy + s.declined;
   s.positivePct = pct(s.positive, s.calls);
   s.notHappyPct = pct(s.notHappy, s.calls);
-  s.conversion = pct(Object.values(s.platforms).reduce((a, p) => a + p.count, 0) ? new Set() && s.reviews : 0, s.linksSent);
+  // Of the jobs given links in the period, how many went on to leave a review.
+  s.conversion = pct(s.jobsReviewed, s.linksSent);
   for (const p of Object.values(s.platforms)) p.average = p.rated ? Math.round((p.total / p.rated) * 10) / 10 : null;
   return s;
 }
