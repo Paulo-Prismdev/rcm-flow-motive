@@ -77,7 +77,7 @@ export default function Reviews() {
       if (filter === 'overdue' && !overdueInfo(c).overdue) return false;
       if (!['open', 'overdue', 'all'].includes(filter) && stage !== filter) return false;
       if (!q) return true;
-      return [c.claim_number, c.client_name, c.vehicle_registration, c.registration, c.bodyshop]
+      return [c.job_number, c.client_name, c.reg, c.claim_ref, c.bodyshop]
         .some((v) => String(v || '').toLowerCase().includes(q));
     });
   }, [returned, filter, search]);
@@ -154,9 +154,9 @@ export default function Reviews() {
                 <li key={c.id}>
                   <button type="button" onClick={() => setOpenId(c.id)} className="w-full text-left px-3 py-2.5 hover:bg-muted/50 flex flex-wrap items-center gap-x-4 gap-y-1">
                     <div className="min-w-0 flex-1 basis-56">
-                      <div className="text-sm font-semibold truncate">{c.claim_number || 'Claim'} · {c.client_name || 'No client name'}</div>
+                      <div className="text-sm font-semibold truncate">{c.job_number || 'Claim'} · {c.client_name || 'No client name'}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {[c.vehicle_registration || c.registration, c.bodyshop].filter(Boolean).join(' · ')}
+                        {[c.reg, c.bodyshop].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <div className="text-xs text-muted-foreground w-28">Returned {fmtDate(returnedDate(c))}</div>
@@ -180,9 +180,9 @@ export default function Reviews() {
           {openClaim && (
             <>
               <DialogHeader>
-                <DialogTitle>{openClaim.claim_number || 'Claim'} · {openClaim.client_name || 'Client'}</DialogTitle>
+                <DialogTitle>{openClaim.job_number || 'Claim'} · {openClaim.client_name || 'Client'}</DialogTitle>
                 <DialogDescription>
-                  {[openClaim.vehicle_registration || openClaim.registration, openClaim.client_phone, openClaim.client_email].filter(Boolean).join(' · ')}
+                  {[openClaim.reg, openClaim.client_phone, openClaim.client_email].filter(Boolean).join(' · ')}
                 </DialogDescription>
               </DialogHeader>
               <ReviewTracker claim={openClaim} config={config} userName={userName} onUpdate={(patch) => update(openClaim, patch)} />
