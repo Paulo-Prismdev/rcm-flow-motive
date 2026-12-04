@@ -143,6 +143,7 @@ export function reviewMessage(claim, config, platformIds) {
 export function describeReviewChange(patch = {}) {
   const names = (ids = []) => ids.map((id) => PLATFORMS.find((p) => p.id === id)?.name || id).join(', ');
   const parts = [];
+  if (patch.review_check_status === '' && 'review_links_sent_date' in patch && !patch.review_links_sent_date) return 'Review: tracking cleared and started again';
   if ('review_check_status' in patch) {
     const s = patch.review_check_status;
     parts.push(
