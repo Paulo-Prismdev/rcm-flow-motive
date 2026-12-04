@@ -167,6 +167,13 @@ export default function DirectoryDetailModal({ record, onClose, onSaved }) {
           <span className="block text-xs text-muted-foreground">Agile charge us for each of their claims (not cancelled). Checked against Agile’s monthly report on the Agile FNOL page.</span>
         </span>
       </label>
+      {formData.uses_agile_fnol === true && (
+        <div className="flex flex-wrap items-center gap-2 pl-7 -mt-2">
+          <label htmlFor="client-agile-fee" className="text-xs text-muted-foreground">Own Agile fee per claim £</label>
+          <Input id="client-agile-fee" type="number" min="0" step="0.01" value={formData.agile_fnol_fee ?? ""} onChange={(e) => set("agile_fnol_fee", e.target.value === "" ? null : Number(e.target.value))} placeholder="Standard" className="w-28 h-8" />
+          <span className="text-xs text-muted-foreground">ex VAT, empty = standard fee</span>
+        </div>
+      )}
       {isCompany && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
