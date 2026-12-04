@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { logActivity } from '@/components/shared/useActivityLogger';
 import {
-  PLATFORMS, STAGES, fmtDate, isReviewable, overdueInfo, received, returnedDate,
+  PLATFORMS, STAGES, describeReviewChange, fmtDate, isReviewable, overdueInfo, received, returnedDate,
   reviewStage, reviewTotals,
 } from '@/components/shared/reviewTracking';
 import useReviewConfig from '@/components/reviews/useReviewConfig';
@@ -87,11 +87,10 @@ export default function Reviews() {
   const update = async (claim, patch) => {
     const saved = await base44.entities.Claim.update(claim.id, patch);
     queryClient.setQueryData(['review-claims'], (list = []) => list.map((c) => (c.id === claim.id ? { ...c, ...patch, ...(saved || {}) } : c)));
-    const what = Object.keys(patch).find((k) => k.startsWith('review_')) || 'review';
-    logActivity({
-      parentId: claim.id, parentType: 'Claim', action: 'update', fieldName: what,
-      newValue: JSON.stringify(patch), description: 'Review tracking updated',
-    });
+    const line = describeReviewChange(patch);
+    if (line) {
+      logActivity({ parentId: claim.id, parentType: 'Claim', action: 'update', fieldName: 'Reviews', description: `${line}${userName ? ` (${userName})` : ''}` });
+    }
   };
 
   const goToClaim = (id) => navigate(`${createPageUrl('Claims')}?id=${id}&section=reviews`);
