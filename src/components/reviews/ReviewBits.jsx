@@ -14,7 +14,14 @@ export function PlatformBadge({ platform, size = 'md' }) {
   if (!platform) return null;
   const h = size === 'sm' ? 18 : 24;
   if (platform.logo) {
-    return <img src={platform.logo} alt={platform.name} style={{ height: h, width: 'auto' }} className="inline-block align-middle" />;
+    // Trustpilot's logo carries its name; Google's is the G alone, so the name sits beside it.
+    const markOnly = platform.id === 'google';
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle">
+        <img src={platform.logo} alt={markOnly ? '' : platform.name} style={{ height: markOnly ? h - 4 : h, width: 'auto' }} className="inline-block" />
+        {markOnly && <span className={`font-semibold text-foreground ${size === 'sm' ? 'text-xs' : 'text-sm'}`}>{platform.name}</span>}
+      </span>
+    );
   }
   const b = BRAND[platform.id] || BRAND.google;
   return (
