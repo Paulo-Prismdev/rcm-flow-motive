@@ -72,7 +72,7 @@ const Card = ({ title, children }) => (
 // The sections, grouped under headings so the list reads as a few short lists.
 // Shared with the desktop section list so both read the same.
 export const DETAIL_GROUPS = [
-  ['The job', ['status', 'dates', 'estimate', 'financials']],
+  ['The job', ['status', 'dates', 'estimate', 'financials', 'reviews']],
   ['Client', ['client', 'insurance', 'driver']],
   ['The vehicle', ['vehicle', 'hire']],
   ['Third party', ['thirdParty', 'tpInsurance', 'thirdpartyPursuit']],
