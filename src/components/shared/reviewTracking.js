@@ -16,6 +16,18 @@ export const PLATFORMS = [
 
 export const SEND_METHODS = ['Text', 'WhatsApp', 'Email', 'Phone call', 'Other'];
 
+// Why a client wasn't happy: one is picked when the call is marked Not happy.
+export const UNHAPPY_REASONS = [
+  'Quality of repair',
+  'Paint / colour match',
+  'Damage not fully repaired',
+  'Took too long',
+  'Communication',
+  'Vehicle returned dirty',
+  'Courtesy car',
+  'Other',
+];
+
 // Days before a step shows as overdue.
 export const CALL_DUE_DAYS = 3;
 export const REVIEW_DUE_DAYS = 7;
@@ -152,6 +164,7 @@ export function describeReviewChange(patch = {}) {
           : s === 'declined' ? 'client happy, did not want to leave a review'
             : 'satisfaction call cleared',
     );
+    if (s === 'not_happy' && patch.review_unhappy_reason) parts.push(`reason: ${patch.review_unhappy_reason}`);
     if (s && patch.review_check_note) parts.push(`note: "${patch.review_check_note}"`);
   }
   if ('review_links_sent_date' in patch) {
@@ -168,6 +181,69 @@ export function describeReviewChange(patch = {}) {
     }
   }
   return parts.length ? `Review: ${parts.join(' · ')}` : '';
+}
+
+/**
+ * Feedback figures for the dashboard, for jobs whose call (or review) falls in the
+ * period. from/to are 'YYYY-MM-DD' or '' for open-ended.
+ */
+export function feedbackStats(claims, { from = '', to = '' } = {}) {
+  const inRange = (d) => { const x = dayOnly(d); return !!x && (!from || x >= from) && (!to || x <= to); };
+  const s = {
+    calls: 0, happy: 0, notHappy: 0, declined: 0, linksSent: 0, reviews: 0,
+    reasons: Object.fromEntries(UNHAPPY_REASONS.map((r) => [r, 0])),
+    platforms: Object.fromEntries(PLATFORMS.map((p) => [p.id, { count: 0, rated: 0, total: 0, stars: [0, 0, 0, 0, 0] }])),
+  };
+  for (const c of claims) {
+    if (c.review_check_status && inRange(c.review_check_date)) {
+      s.calls += 1;
+      if (c.review_check_status === 'happy') s.happy += 1;
+      if (c.review_check_status === 'declined') s.declined += 1;
+      if (c.review_check_status === 'not_happy') {
+        s.notHappy += 1;
+        const r = UNHAPPY_REASONS.includes(c.review_unhappy_reason) ? c.review_unhappy_reason : 'Other';
+        s.reasons[r] += 1;
+      }
+    }
+    if (c.review_links_sent_date && inRange(c.review_links_sent_date)) s.linksSent += 1;
+    for (const p of PLATFORMS) {
+      if (!c[`review_${p.id}_received`] || !inRange(c[`review_${p.id}_date`])) continue;
+      const st = s.platforms[p.id];
+      st.count += 1; s.reviews += 1;
+      const r = Number(c[`review_${p.id}_rating`]);
+      if (r >= 1 && r <= 5) { st.rated += 1; st.total += r; st.stars[r - 1] += 1; }
+    }
+  }
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
+  // Happy covers both happy outcomes: those who left a review and those who didn't want to.
+  s.positive = s.happy + s.declined;
+  s.positivePct = pct(s.positive, s.calls);
+  s.notHappyPct = pct(s.notHappy, s.calls);
+  s.conversion = pct(Object.values(s.platforms).reduce((a, p) => a + p.count, 0) ? new Set() && s.reviews : 0, s.linksSent);
+  for (const p of Object.values(s.platforms)) p.average = p.rated ? Math.round((p.total / p.rated) * 10) / 10 : null;
+  return s;
+}
+
+/** Happy / not happy / reviews per month for the last n months, oldest first. */
+export function monthlyFeedback(claims, months = 6) {
+  const now = new Date();
+  const list = [];
+  for (let i = months - 1; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    list.push({ key, label: d.toLocaleDateString('en-GB', { month: 'short' }), happy: 0, notHappy: 0, reviews: 0 });
+  }
+  const byKey = Object.fromEntries(list.map((m) => [m.key, m]));
+  for (const c of claims) {
+    const m = byKey[dayOnly(c.review_check_date).slice(0, 7)];
+    if (m && (c.review_check_status === 'happy' || c.review_check_status === 'declined')) m.happy += 1;
+    if (m && c.review_check_status === 'not_happy') m.notHappy += 1;
+    for (const p of PLATFORMS) {
+      const r = byKey[dayOnly(c[`review_${p.id}_date`]).slice(0, 7)];
+      if (r && c[`review_${p.id}_received`]) r.reviews += 1;
+    }
+  }
+  return list;
 }
 
 export const fmtDate = (d) => {

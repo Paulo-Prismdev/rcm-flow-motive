@@ -1150,6 +1150,10 @@
       "type": "string",
       "description": "Review tracking: note from the satisfaction call"
     },
+    "review_unhappy_reason": {
+      "type": "string",
+      "description": "Review tracking: why the client was not happy with the repair (Quality of repair, Paint / colour match, Damage not fully repaired, Took too long, Communication, Vehicle returned dirty, Courtesy car, Other)"
+    },
     "review_links_sent_date": {
       "type": "string",
       "format": "date",
