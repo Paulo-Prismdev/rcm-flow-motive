@@ -45,6 +45,9 @@ export function supplierEmails(supplier) {
  * field. Semicolons suit Outlook, commas suit Gmail; both are offered.
  */
 export function supplierMailingList(suppliers, separator = '; ') {
-  const emails = [...new Set(suppliers.flatMap(supplierEmails))];
+  // Placeholder addresses left by the directory import (name@example.com) would only
+  // bounce, so they never reach the To field.
+  const emails = [...new Set(suppliers.flatMap(supplierEmails))]
+    .filter((e) => !/@example\.(com|org|net)$/i.test(e));
   return emails.join(separator);
 }
