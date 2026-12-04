@@ -116,7 +116,7 @@ export default function Reviews() {
         <Tile label="Awaiting review" value={totals.awaiting} sub="Links sent" {...tile('awaiting')} />
         <Tile label="Overdue" value={totals.overdue} tone={totals.overdue ? 'warning' : ''} sub="Call or review late" {...tile('overdue')} />
         <Tile label="Reviews received" value={totals.withReview} tone="success" sub={`Trustpilot ${totals.trustpilot} · Google ${totals.google}`} {...tile('reviewed')} />
-        <Tile label="Conversion" value={totals.conversion === null ? '—' : `${totals.conversion}%`} sub="Of links sent" onClick={() => setFilter('all')} active={false} />
+        <Tile label="Conversion" value={totals.conversion === null ? '—' : `${totals.conversion}%`} sub={totals.sent ? `${totals.sentReviewed} of ${totals.sent} sent links reviewed` : 'No links sent yet'} onClick={() => setFilter('all')} active={false} />
       </div>
       {totals.not_happy > 0 && (
         <button type="button" onClick={() => setFilter('not_happy')} className="w-full text-left rounded-xl bg-danger-bg text-danger-fg px-3 py-2 text-sm font-medium flex items-center gap-2">
