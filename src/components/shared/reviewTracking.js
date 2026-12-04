@@ -136,6 +136,39 @@ export function reviewMessage(claim, config, platformIds) {
   ].join('\n');
 }
 
+/**
+ * One plain line for the claim's history describing a review step, e.g.
+ * "Review: links sent by WhatsApp (Trustpilot, Google)". '' when nothing to say.
+ */
+export function describeReviewChange(patch = {}) {
+  const names = (ids = []) => ids.map((id) => PLATFORMS.find((p) => p.id === id)?.name || id).join(', ');
+  const parts = [];
+  if ('review_check_status' in patch) {
+    const s = patch.review_check_status;
+    parts.push(
+      s === 'happy' ? 'client happy with the repair'
+        : s === 'not_happy' ? 'client NOT happy with the repair'
+          : s === 'declined' ? 'client happy, did not want to leave a review'
+            : 'satisfaction call cleared',
+    );
+    if (s && patch.review_check_note) parts.push(`note: "${patch.review_check_note}"`);
+  }
+  if ('review_links_sent_date' in patch) {
+    parts.push(patch.review_links_sent_date
+      ? `links sent by ${patch.review_links_sent_via || 'unknown method'} (${names(patch.review_links_platforms)})`
+      : 'links sent cleared');
+  }
+  for (const p of PLATFORMS) {
+    if (`review_${p.id}_received` in patch) {
+      parts.push(patch[`review_${p.id}_received`] ? `${p.name} review left` : `${p.name} review unticked`);
+    } else if (`review_${p.id}_rating` in patch) {
+      const r = patch[`review_${p.id}_rating`];
+      parts.push(r ? `${p.name} rated ${r} star${r === 1 ? '' : 's'}` : `${p.name} rating cleared`);
+    }
+  }
+  return parts.length ? `Review: ${parts.join(' · ')}` : '';
+}
+
 export const fmtDate = (d) => {
   const x = dayOnly(d);
   if (!x) return '';
