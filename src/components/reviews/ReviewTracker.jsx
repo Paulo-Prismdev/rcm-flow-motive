@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import {
-  PLATFORMS, SEND_METHODS, fmtDate, linksSent, overdueInfo, received, returnedDate,
+  PLATFORMS, SEND_METHODS, UNHAPPY_REASONS, fmtDate, linksSent, overdueInfo, received, returnedDate,
   reviewMessage, reviewStage, sentPlatforms, today,
 } from '@/components/shared/reviewTracking';
 import { PlatformBadge, StageBadge, StarRating, copyText } from './ReviewBits';
 
 const CLEAR_ALL = {
-  review_check_status: '', review_check_date: null, review_check_by: '', review_check_note: '',
+  review_check_status: '', review_check_date: null, review_check_by: '', review_check_note: '', review_unhappy_reason: '',
   review_links_sent_date: null, review_links_sent_by: '', review_links_sent_via: '', review_links_platforms: [],
   review_trustpilot_received: false, review_trustpilot_date: null, review_trustpilot_rating: null,
   review_google_received: false, review_google_date: null, review_google_rating: null,
@@ -42,8 +42,14 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
   const configured = PLATFORMS.filter((p) => config[p.id]?.link).map((p) => p.id);
   const [chosen, setChosen] = useState(linksSent(claim) ? sentPlatforms(claim) : (configured.length ? configured : PLATFORMS.map((p) => p.id)));
   const [busy, setBusy] = useState(false);
+  // Not happy asks for a reason before it saves.
+  const [unhappyOpen, setUnhappyOpen] = useState(false);
+  const [reason, setReason] = useState(claim.review_unhappy_reason || '');
 
-  useEffect(() => { setNote(claim.review_check_note || ''); setMethod(claim.review_links_sent_via || ''); }, [claim.id]);
+  useEffect(() => {
+    setNote(claim.review_check_note || ''); setMethod(claim.review_links_sent_via || '');
+    setReason(claim.review_unhappy_reason || ''); setUnhappyOpen(false);
+  }, [claim.id]);
 
   const returned = returnedDate(claim);
   const stage = reviewStage(claim);
@@ -71,6 +77,7 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
     review_check_date: claim.review_check_date || today(),
     review_check_by: userName || claim.review_check_by || '',
     review_check_note: note,
+    review_unhappy_reason: status === 'not_happy' ? reason : '',
   }, status === 'happy' ? 'Client happy: ready to send the links' : status === 'not_happy' ? 'Marked not happy' : 'Marked as no review wanted');
 
   const toggle = (id) => setChosen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -113,10 +120,11 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
                 {check === 'happy' ? 'Happy with the repair' : check === 'not_happy' ? 'Not happy with the repair' : 'Happy, but did not want to leave a review'}
               </span>
               <span className="text-muted-foreground"> · {fmtDate(claim.review_check_date)}{claim.review_check_by ? ` · ${claim.review_check_by}` : ''}</span>
+              {check === 'not_happy' && claim.review_unhappy_reason && <span className="block text-danger-fg font-medium mt-1">Reason: {claim.review_unhappy_reason}</span>}
               {claim.review_check_note && <span className="block text-muted-foreground mt-1">“{claim.review_check_note}”</span>}
             </p>
             {canEdit && !sent && (
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => save({ review_check_status: '', review_check_date: null, review_check_by: '' })} className="gap-1.5 h-8">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => save({ review_check_status: '', review_check_date: null, review_check_by: '', review_unhappy_reason: '' })} className="gap-1.5 h-8">
                 <RotateCcw className="w-3.5 h-3.5" /> Change
               </Button>
             )}
@@ -127,12 +135,33 @@ export default function ReviewTracker({ claim, onUpdate, config, userName = '', 
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />
               Call {claim.client_name || 'the client'}{claim.client_phone ? ` on ${claim.client_phone}` : ''} to make sure they’re happy before asking for a review.
             </p>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note from the call (optional)" rows={2} disabled={!canEdit} />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy || !canEdit} onClick={() => setCheck('happy')} className="gap-1.5"><Smile className="w-4 h-4" /> Happy</Button>
-              <Button size="sm" variant="outline" disabled={busy || !canEdit} onClick={() => setCheck('not_happy')} className="gap-1.5 text-danger-fg"><Frown className="w-4 h-4" /> Not happy</Button>
-              <Button size="sm" variant="outline" disabled={busy || !canEdit} onClick={() => setCheck('declined')} className="gap-1.5"><MinusCircle className="w-4 h-4" /> Happy, no review wanted</Button>
-            </div>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={unhappyOpen ? 'What did the client say? (optional)' : 'Note from the call (optional)'} rows={2} disabled={!canEdit} />
+            {unhappyOpen ? (
+              <div className="rounded-lg border border-danger-fg/30 bg-danger-bg/40 p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-danger-fg">Why isn’t the client happy?</p>
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Reason">
+                  {UNHAPPY_REASONS.map((r) => (
+                    <button
+                      key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border ${reason === r ? 'bg-danger-fg text-white border-danger-fg' : 'bg-card border-border hover:bg-muted'}`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {reason === 'Other' && !note.trim() && <p className="text-xs text-muted-foreground">Add a note above to say what the issue is.</p>}
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="destructive" disabled={busy || !reason || (reason === 'Other' && !note.trim())} onClick={() => setCheck('not_happy')} className="gap-1.5"><Frown className="w-4 h-4" /> Save as not happy</Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setUnhappyOpen(false); setReason(''); }}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" disabled={busy || !canEdit} onClick={() => setCheck('happy')} className="gap-1.5"><Smile className="w-4 h-4" /> Happy</Button>
+                <Button size="sm" variant="outline" disabled={busy || !canEdit} onClick={() => setUnhappyOpen(true)} className="gap-1.5 text-danger-fg"><Frown className="w-4 h-4" /> Not happy</Button>
+                <Button size="sm" variant="outline" disabled={busy || !canEdit} onClick={() => setCheck('declined')} className="gap-1.5"><MinusCircle className="w-4 h-4" /> Happy, no review wanted</Button>
+              </div>
+            )}
           </div>
         )}
         {check === 'not_happy' && (
