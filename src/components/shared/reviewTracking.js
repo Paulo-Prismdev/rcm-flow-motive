@@ -16,7 +16,15 @@ export const PLATFORMS = [
 
 export const SEND_METHODS = ['Text', 'WhatsApp', 'Email', 'Phone call', 'Other'];
 
-// Why a client wasn't happy: one is picked when the call is marked Not happy.
+// Good feedback, but we chose not to send the links: why. Still counts as good.
+export const NO_LINK_REASONS = [
+  'Client not keen on leaving reviews',
+  'Good, but not confident enough to ask',
+  'Business client – reviews handled centrally',
+  'Other',
+];
+
+// Why the feedback was bad: one is picked when the call is marked Bad.
 export const UNHAPPY_REASONS = [
   'Quality of repair',
   'Paint / colour match',
@@ -70,8 +78,8 @@ export const STAGES = [
   { id: 'to_send', label: 'Ready to send', tone: 'info', hint: 'Client is happy: send the review links' },
   { id: 'awaiting', label: 'Awaiting review', tone: 'warning', hint: 'Links sent, no review seen yet' },
   { id: 'reviewed', label: 'Reviewed', tone: 'success', hint: 'Review left' },
-  { id: 'not_happy', label: 'Not happy', tone: 'danger', hint: 'Client not happy with the repair' },
-  { id: 'declined', label: 'No review wanted', tone: 'muted', hint: 'Client happy but did not want to leave a review' },
+  { id: 'not_happy', label: 'Bad feedback', tone: 'danger', hint: 'Client not happy with the repair' },
+  { id: 'declined', label: 'Good – no links', tone: 'muted', hint: 'Good feedback, review links not sent' },
 ];
 export const stageInfo = (id) => STAGES.find((s) => s.id === id) || STAGES[0];
 
@@ -164,12 +172,13 @@ export function describeReviewChange(patch = {}) {
   if ('review_check_status' in patch) {
     const s = patch.review_check_status;
     parts.push(
-      s === 'happy' ? 'client happy with the repair'
-        : s === 'not_happy' ? 'client NOT happy with the repair'
-          : s === 'declined' ? 'client happy, did not want to leave a review'
+      s === 'happy' ? 'good feedback, sending review links'
+        : s === 'not_happy' ? 'BAD feedback'
+          : s === 'declined' ? 'good feedback, review links not sent'
             : 'satisfaction call cleared',
     );
     if (s === 'not_happy' && patch.review_unhappy_reason) parts.push(`reason: ${patch.review_unhappy_reason}`);
+    if (s === 'declined' && patch.review_no_link_reason) parts.push(`reason: ${patch.review_no_link_reason}`);
     if (s && patch.review_check_note) parts.push(`note: "${patch.review_check_note}"`);
   }
   if ('review_links_sent_date' in patch) {
@@ -197,13 +206,18 @@ export function feedbackStats(claims, { from = '', to = '' } = {}) {
   const s = {
     calls: 0, happy: 0, notHappy: 0, declined: 0, linksSent: 0, reviews: 0, jobsReviewed: 0,
     reasons: Object.fromEntries(UNHAPPY_REASONS.map((r) => [r, 0])),
+    noLinkReasons: Object.fromEntries(NO_LINK_REASONS.map((r) => [r, 0])),
     platforms: Object.fromEntries(PLATFORMS.map((p) => [p.id, { count: 0, rated: 0, total: 0, stars: [0, 0, 0, 0, 0] }])),
   };
   for (const c of claims) {
     if (c.review_check_status && inRange(c.review_check_date)) {
       s.calls += 1;
       if (c.review_check_status === 'happy') s.happy += 1;
-      if (c.review_check_status === 'declined') s.declined += 1;
+      if (c.review_check_status === 'declined') {
+        s.declined += 1;
+        const r = NO_LINK_REASONS.includes(c.review_no_link_reason) ? c.review_no_link_reason : (c.review_no_link_reason ? 'Other' : 'Client not keen on leaving reviews');
+        s.noLinkReasons[r] += 1;
+      }
       if (c.review_check_status === 'not_happy') {
         s.notHappy += 1;
         const r = UNHAPPY_REASONS.includes(c.review_unhappy_reason) ? c.review_unhappy_reason : 'Other';
