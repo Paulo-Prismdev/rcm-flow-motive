@@ -32,6 +32,7 @@ import {
   CreditCard,
   Truck,
   Handshake,
+  Star,
   ArrowUpRight } from
 "lucide-react";
 import GlobalSearch from "./components/layout/GlobalSearch";
@@ -68,6 +69,7 @@ const allDepartments = [
 { name: "Tyre requests", url: createPageUrl("TyreRequests"), icon: CircleDot, permission: "Parts" },
 
 { name: "Financials", url: createPageUrl("Invoicing"), icon: Receipt, permission: "Invoicing" },
+{ name: "Reviews", url: createPageUrl("Reviews"), icon: Star, permission: "Claims" },
 { name: "Reports", url: createPageUrl("Reports"), icon: BarChart3, permission: "Reports", overlayPage: "Reports" },
 { name: "Map", url: createPageUrl("BodyshopMap"), icon: MapPin, permission: "Map", overlayPage: "BodyshopMap" }];
 
