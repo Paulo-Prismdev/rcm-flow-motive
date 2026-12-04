@@ -28,6 +28,7 @@ const EMPTY_FORM = {
   postcode: "",
   vat_status: "Unknown",
   handles_vat_excess: false,
+  uses_agile_fnol: false,
   insurer: "",
   policy_number: "",
   vehicle_reg: "",
@@ -156,6 +157,13 @@ export default function DirectoryDetailModal({ record, onClose, onSaved }) {
         <span>
           <span className="block text-sm font-medium">We handle their VAT and excess</span>
           <span className="block text-xs text-muted-foreground">Their claims automatically show the VAT &amp; Excess invoice items in the Financials tracker.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/30 p-3 cursor-pointer">
+        <input type="checkbox" checked={formData.uses_agile_fnol === true} onChange={(e) => set("uses_agile_fnol", e.target.checked)} className="mt-0.5 rounded border-border" />
+        <span>
+          <span className="block text-sm font-medium">Uses our Agile FNOL system</span>
+          <span className="block text-xs text-muted-foreground">Agile charge us for each of their claims (not cancelled). Checked against Agile’s monthly report on the Agile FNOL page.</span>
         </span>
       </label>
       {isCompany && (
