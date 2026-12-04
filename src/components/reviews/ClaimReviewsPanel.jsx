@@ -10,8 +10,11 @@ export default function ClaimReviewsPanel({ claim, currentUser, onUpdate, canEdi
   const { config } = useReviewConfig();
   const userName = currentUser?.full_name || currentUser?.email || '';
   // Saved on the claim; the history gets one plain line per step instead of raw field changes.
+  // The claim screen's save takes the whole claim (it replaces what's on screen with
+  // what it is given), so the review fields are laid over the claim, never sent alone.
   const save = async (patch) => {
-    await onUpdate(patch, { skipFieldLog: true });
+    const ok = await onUpdate({ ...claim, ...patch }, { skipFieldLog: true });
+    if (ok === false) throw new Error('not saved');
     const line = describeReviewChange(patch);
     if (line) logActivity({ parentId: claim.id, parentType: 'Claim', action: 'update', fieldName: 'Reviews', description: `${line}${userName ? ` (${userName})` : ''}` });
   };
