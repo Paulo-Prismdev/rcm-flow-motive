@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import AgileMonthDialog from '@/components/agile/AgileMonthDialog';
 import {
-  FEE_CONFIG_KEY, agileClientIndex, expectedByMonth, fmtGBP, monthLabel, readAgileFee, recentMonths, reconcile,
+  FEE_CONFIG_KEY, agileIndex, chargedIndex, expectedByMonth, feeFor, fmtGBP, monthLabel, readAgileFee, recentMonths, reconcile,
 } from '@/components/shared/agileFnol';
 
 function Tile({ label, value, sub, tone }) {
@@ -44,12 +44,15 @@ export default function AgileFnol() {
 
   const { data: claims = [], isLoading: l1 } = useQuery({ queryKey: ['agile-claims'], queryFn: () => base44.entities.Claim.list('-created_date', 3000) });
   const { data: clients = [], isLoading: l2 } = useQuery({ queryKey: ['agile-clients'], queryFn: () => base44.entities.Client.list('-created_date', 3000) });
+  const { data: companies = [] } = useQuery({ queryKey: ['agile-referrers'], queryFn: () => base44.entities.Company.list('-created_date', 1000) });
   const { data: statements = [], isLoading: l3 } = useQuery({ queryKey: ['agile-statements'], queryFn: () => base44.entities.AgileStatement.list('-month', 200) });
   const { data: configs = [] } = useQuery({ queryKey: ['AppConfig'], queryFn: () => base44.entities.AppConfig.list() });
   const isLoading = l1 || l2 || l3;
 
   const fee = readAgileFee(configs);
-  const index = useMemo(() => agileClientIndex(clients), [clients]);
+  const referrers = useMemo(() => companies.filter((c) => (c.company_type || 'referrer') === 'referrer'), [companies]);
+  const index = useMemo(() => agileIndex({ clients, referrers, fee }), [clients, referrers, fee]);
+  const onAgile = [...index.referrers.map((r) => ({ ...r, kind: 'Referrer' })), ...index.clients.map((c) => ({ ...c, kind: 'Client' }))];
   const expected = useMemo(() => expectedByMonth(claims, index), [claims, index]);
   const byMonth = useMemo(() => Object.fromEntries(statements.map((s) => [s.month, s])), [statements]);
 
@@ -62,9 +65,11 @@ export default function AgileFnol() {
   const rowsFor = (m) => {
     const st = byMonth[m];
     const exp = expected[m] || [];
-    const check = st?.rows?.length ? reconcile({ rows: st.rows, claims, index, month: m, fee }) : null;
-    const charged = st?.invoice_amount ?? st?.report_total ?? null;
-    return { m, st, exp, check, charged };
+    const check = st?.rows?.length ? reconcile({ rows: st.rows, claims, index, month: m, chargedElsewhere: chargedIndex(statements, m) }) : null;
+    // What we pay: the invoice total (inc VAT) once it's in, else its net, else the report's charges.
+    const charged = st?.invoice_total ?? st?.invoice_amount ?? st?.report_total ?? null;
+    const expTotal = exp.reduce((sum, c) => sum + (feeFor(c, index) || 0), 0);
+    return { m, st, exp, check, charged, expTotal };
   };
   const table = months.map(rowsFor);
 
@@ -92,13 +97,14 @@ export default function AgileFnol() {
   const openClaim = (id) => navigate(`${createPageUrl('Claims')}?id=${id}`);
   const userName = currentUser?.full_name || currentUser?.email || '';
   const thisMonthCount = (expected[thisMonth] || []).length;
+  const thisMonthTotal = (expected[thisMonth] || []).reduce((sum, c) => sum + (feeFor(c, index) || 0), 0);
 
   return (
     <div className="h-full min-h-0 overflow-y-auto overscroll-contain p-3 pb-8 lg:p-0 lg:pr-1 lg:pb-6 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
       <PageHeader
         title="Agile FNOL"
         icon={Smartphone}
-        subtitle={isLoading ? 'Loading…' : `${index.list.length} client${index.list.length === 1 ? '' : 's'} on Agile FNOL · ${fee ? `${fmtGBP(fee)} per claim (ex VAT)` : 'fee not set'}`}
+        subtitle={isLoading ? 'Loading…' : `${onAgile.length} client${onAgile.length === 1 ? '' : 's'} and referrer${onAgile.length === 1 ? '' : 's'} on Agile FNOL · ${fee ? `${fmtGBP(fee)} per claim (ex VAT)` : 'fee not set'}`}
       />
 
       {/* Fee and clients */}
@@ -119,23 +125,27 @@ export default function AgileFnol() {
           ) : (
             <p className="text-2xl font-bold">{fee ? fmtGBP(fee) : <span className="text-base font-medium text-warning-fg">Not set yet{canManage ? ': click Edit' : ''}</span>}</p>
           )}
-          <p className="text-xs text-muted-foreground mt-1">Same for every client. Used to work out what to expect and to flag lines charged at a different rate.</p>
+          <p className="text-xs text-muted-foreground mt-1">The standard fee. A client or referrer with its own rate (e.g. Movo at £10) has it set on its record.</p>
         </div>
         <div>
-          <h2 className="text-sm font-semibold mb-1.5">Clients on Agile FNOL</h2>
-          {index.list.length ? (
+          <h2 className="text-sm font-semibold mb-1.5">On Agile FNOL</h2>
+          {onAgile.length ? (
             <div className="flex flex-wrap gap-1.5">
-              {index.list.map((c) => <span key={c.id} className="px-2 py-0.5 rounded-full bg-muted text-xs font-medium">{c.name}</span>)}
+              {onAgile.map((c) => (
+                <span key={c.id} className="px-2 py-0.5 rounded-full bg-muted text-xs font-medium" title={c.kind}>
+                  {c.name}<span className="text-muted-foreground"> · {c.kind}{Number(c.agile_fnol_fee) > 0 ? ` · ${fmtGBP(c.agile_fnol_fee)}` : ''}</span>
+                </span>
+              ))}
             </div>
           ) : (
-            <p className="text-sm text-warning-fg">None ticked yet. Open a client in Directory → Clients and tick “Uses our Agile FNOL system”.</p>
+            <p className="text-sm text-warning-fg">None ticked yet. Tick “Uses our Agile FNOL system” on a client (Directory → Clients) or a referrer (Directory → Referrers).</p>
           )}
         </div>
       </section>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <Tile label="Unpaid to Agile" value={fmtGBP(totals.unpaid)} tone={totals.unpaid ? 'warning' : ''} sub={`${totals.unpaidMonths} month${totals.unpaidMonths === 1 ? '' : 's'} not paid`} />
-        <Tile label="This month so far" value={thisMonthCount} sub={fee ? `≈ ${fmtGBP(thisMonthCount * fee)} expected` : 'chargeable claims'} />
+        <Tile label="This month so far" value={thisMonthCount} sub={`≈ ${fmtGBP(thisMonthTotal)} expected (ex VAT)`} />
         <Tile label="Awaiting Agile’s report" value={totals.awaiting} tone={totals.awaiting ? 'warning' : ''} sub="Past months with no report in" />
         <Tile label="Lines to check" value={totals.issues} tone={totals.issues ? 'danger' : 'success'} sub="Across uploaded reports" />
       </div>
@@ -148,14 +158,14 @@ export default function AgileFnol() {
           <div className="p-4 space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />)}</div>
         ) : (
           <ul className="divide-y divide-border">
-            {table.map(({ m, st, exp, check, charged }) => (
+            {table.map(({ m, st, exp, check, charged, expTotal }) => (
               <li key={m}>
                 <button type="button" onClick={() => setOpenMonth(m)} className="w-full text-left px-4 py-3 hover:bg-muted/50 grid gap-1 md:grid-cols-[1.4fr_1fr_1.2fr_1fr_1.2fr] md:gap-3 md:items-center text-sm">
                   <span className="font-semibold">{monthLabel(m)}{m === thisMonth && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(so far)</span>}</span>
-                  <span>{exp.length} claim{exp.length === 1 ? '' : 's'}{fee ? <span className="text-muted-foreground"> · {fmtGBP(exp.length * fee)}</span> : ''}</span>
+                  <span>{exp.length} claim{exp.length === 1 ? '' : 's'}<span className="text-muted-foreground"> · {fmtGBP(expTotal)}</span></span>
                   <span className="flex items-center gap-1.5">
                     {st?.rows?.length
-                      ? <><FileText className="w-3.5 h-3.5 text-muted-foreground" />{st.rows.length} line{st.rows.length === 1 ? '' : 's'}{st.report_total ? ` · ${fmtGBP(st.report_total)}` : ''}</>
+                      ? <><FileText className="w-3.5 h-3.5 text-muted-foreground" />{check?.charged.length ?? 0} charged · {fmtGBP(check?.reportTotal ?? st.report_total)}</>
                       : <span className={m < thisMonth && exp.length ? 'text-warning-fg' : 'text-muted-foreground'}>{m < thisMonth && exp.length ? 'Not uploaded' : '—'}</span>}
                   </span>
                   <span>
@@ -183,7 +193,7 @@ export default function AgileFnol() {
           statement={byMonth[openMonth]}
           claims={claims}
           index={index}
-          fee={fee}
+          chargedElsewhere={chargedIndex(statements, openMonth)}
           userName={userName}
           onClose={() => setOpenMonth(null)}
           onOpenClaim={openClaim}
