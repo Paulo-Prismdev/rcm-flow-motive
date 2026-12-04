@@ -24,6 +24,7 @@ const ReferrerPortal = lazy(() => import('./pages/ReferrerPortal'));
 const SupplierManagement = lazy(() => import('./pages/SupplierManagement'));
 const FeedbackHub = lazy(() => import('./pages/FeedbackHub'));
 const CompanyIdLookup = lazy(() => import('./pages/CompanyIdLookup'));
+const Reviews = lazy(() => import('./pages/Reviews'));
 const __Layout = lazy(() => import('./Layout.jsx'));
 
 
@@ -49,6 +50,7 @@ export const PAGES = {
     "SupplierManagement": SupplierManagement,
     "FeedbackHub": FeedbackHub,
     "CompanyIdLookup": CompanyIdLookup,
+    "Reviews": Reviews,
 }
 
 export const pagesConfig = {
