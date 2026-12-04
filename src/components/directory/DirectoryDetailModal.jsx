@@ -77,6 +77,7 @@ export default function DirectoryDetailModal({ record, onClose, onSaved }) {
     const next = { ...formData, [button.field]: !on };
     if (button.key === "client" && on) {
       next.handles_vat_excess = false;
+      next.uses_agile_fnol = false;
       next.vat_status = "Unknown";
     }
     setFormData(next);
