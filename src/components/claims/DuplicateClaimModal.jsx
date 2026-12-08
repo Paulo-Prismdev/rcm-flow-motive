@@ -22,7 +22,7 @@ const EXCLUDED_FIELDS = new Set([
   'id', 'created_date', 'updated_date', 'created_by_id',
   // Identity & status
   'job_number', 'job_status', 'secondary_status', 'journey_status',
-  'tertiary_status', 'job_statuses', 'archived', 'draft',
+  'tertiary_status', 'archived', 'draft',
   // Bodyshop allocation (should be re-allocated fresh)
   'bodyshop', 'bodyshop_id', 'bodyshop_email', 'repairer_accepted',
   'repairer_accepted_date', 'instruction_pdf_url',

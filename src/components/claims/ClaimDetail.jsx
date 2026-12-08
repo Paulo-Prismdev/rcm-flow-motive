@@ -63,7 +63,6 @@ import ClaimBodyshopForm from './ClaimBodyshopForm';
 import ClaimBodyshopInfo from './ClaimBodyshopInfo.jsx';
 import ClaimBodyshopAllocateButton from './ClaimBodyshopAllocateButton';
 
-import ClaimStatusForm from './ClaimStatusForm';
 
 import ClaimVehicleDamageForm from './ClaimVehicleDamageForm';
 import ClaimIndemnityForm from './ClaimIndemnityForm';
@@ -113,6 +112,7 @@ import { authorisingInsurerName, networkCodePatch, networkCodesOf, findInsurer, 
 import { generateClaimOverviewPdf } from './claimOverviewPdf';
 import ClaimStatusEditForm from './ClaimStatusEditForm';
 import { isUpdateTrackingClosed, computeUpdateStatusFlag, computeClientCommStatusFlag, buildStatusChangeRecord, resetsCaseTimer, resetsClientTimer } from '../shared/claimStatusUpdate';
+import { applyStatusRules, describeAutoChanges } from '../shared/claimStatusRules';
 import { saveTimeLogInBackground } from '../shared/saveTimeLogInBackground';
 
 import { askConfirm, notify, notifyError } from '@/lib/dialogs';
@@ -1108,13 +1108,6 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
         dbUpdate.journey_status = newStatus;
         localClaim.job_status = newStatus;
         localClaim.journey_status = newStatus;
-        const currentStatuses = claim.job_statuses?.length ? [...claim.job_statuses] : (claim.job_status ? [claim.job_status] : ['New']);
-        const oldPrimary = claim.job_status || 'New';
-        const idx = currentStatuses.indexOf(oldPrimary);
-        if (idx !== -1) currentStatuses[idx] = newStatus;
-        else currentStatuses.unshift(newStatus);
-        dbUpdate.job_statuses = currentStatuses;
-        localClaim.job_statuses = currentStatuses;
       }
       dbUpdate.secondary_status = newSecondaryStatus || null;
       dbUpdate.tertiary_status = newTertiaryStatus || null;

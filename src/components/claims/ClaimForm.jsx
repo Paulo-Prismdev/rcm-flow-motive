@@ -18,7 +18,6 @@ import ClientLinkPrompt from './ClientLinkPrompt';
 import ReferrerCombobox from '../shared/ReferrerCombobox';
 import AddClientModal from '../shared/AddClientModal';
 import AddInsurerModal from '../shared/AddInsurerModal';
-import StatusMultiSelect from '../shared/StatusMultiSelect';
 import ClaimIndemnityFields from './ClaimIndemnityFields';
 import ExcessModeField from '../shared/ExcessModeField';
 import { excessLabel } from '../shared/excessState';
@@ -137,7 +136,7 @@ export default function ClaimForm({ claim, onSubmit, onCancel, isSubmitting, def
     ['admin', 'super_admin', 'company_admin'].includes(currentUser?.role);
 
   const [formData, setFormData] = useState(claim || {
-    job_number: '', reg: '', job_statuses: ['New'], secondary_status: 'New', claim_type: defaultClaimType || '',
+    job_number: '', reg: '', secondary_status: 'New', journey_status: 'Awaiting BID', job_status: 'Awaiting BID', claim_type: defaultClaimType || '',
     circumstances: '', loss_date: '', loss_time: '', incident_location: '',
     vehicle_use: '', courtesy_car_required: 'No', hire_invoiced: 'No', has_third_party: false,
     requires_indemnity: false, file_urls: [], insurer: '', claim_ref: '',
