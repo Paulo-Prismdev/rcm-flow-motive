@@ -14,6 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import StatusManagementTab from "../components/settings/StatusManagementTab";
+import ClaimStatusSettings from "../components/settings/ClaimStatusSettings";
 import PortalManagementTab from "../components/settings/PortalManagementTab";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -105,7 +106,9 @@ export default function Settings() {
                 </button>
               ))}
             </div>
-            <StatusManagementTab key={activeStatusTab} department={activeStatusTab} />
+            {activeStatusTab === "Claim"
+              ? <ClaimStatusSettings />
+              : <StatusManagementTab key={activeStatusTab} department={activeStatusTab} />}
           </div>
         );
       case "portals":     return <PortalManagementTab />;

@@ -164,7 +164,7 @@ export default function StatusManagementTab({ department }) {
   const statusField = department === 'Claim' ? 'job_status' : 'status';
   const recordEntityName = department === 'Claim' ? 'Claim' : department === 'Estimate' ? 'Estimate' : department === 'Engineering' ? 'Engineering' : department === 'Part' ? 'Part' : null;
 
-  // For claims, check secondary/tertiary fields and the job_statuses array.
+  // For claims, check the internal and extra status fields.
   // job_status is the *journey* field (different concept) — excluded.
   const claimStatusFields = department === 'Claim'
     ? ['secondary_status', 'tertiary_status']
@@ -182,7 +182,6 @@ export default function StatusManagementTab({ department }) {
     liveRecords.forEach(r => {
       if (claimStatusFields) {
         claimStatusFields.forEach(f => { if (r[f]) names.add(r[f]); });
-        if (Array.isArray(r.job_statuses)) r.job_statuses.forEach(s => names.add(s));
       } else {
         if (r[statusField]) names.add(r[statusField]);
       }
@@ -222,19 +221,6 @@ export default function StatusManagementTab({ department }) {
             { tertiary_status: oldName },
             { $set: { tertiary_status: newName } }
           );
-          // job_statuses is an array — fetch and bulkUpdate each match
-          const claimsWithArray = await base44.entities.Claim.filter(
-            { job_statuses: oldName }, '-updated_date', 5000
-          );
-          if (claimsWithArray.length > 0) {
-            const arrUpdates = claimsWithArray.map(c => ({
-              id: c.id,
-              job_statuses: (c.job_statuses || []).map(s => (s === oldName ? newName : s)),
-            }));
-            for (let i = 0; i < arrUpdates.length; i += 500) {
-              await base44.entities.Claim.bulkUpdate(arrUpdates.slice(i, i + 500));
-            }
-          }
         } else if (recordEntityName) {
           await base44.entities[recordEntityName].updateMany(
             { [statusField]: oldName },
