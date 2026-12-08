@@ -171,7 +171,10 @@ export function applyStatusRules(prev = {}, next = {}) {
   const unknown = secondary && !isCurrentInternal(secondary);
   const movedAcross = !!typed && !secondary;
   // A status swapped across is the handler's own choice: it is kept as it is.
-  if ((!userSet.secondary || unknown || movedAcross) && !swapped && !isRectificationOpen(next)) {
+  // A claim closed at Claim Complete with no hand-over (or salvage) date is not
+  // second-guessed: the clean-up lists it so the date can be added.
+  const closedWithoutDate = val(next.journey_status) === 'Claim Complete' && !isReleased(next);
+  if ((!userSet.secondary || unknown || movedAcross) && !swapped && !closedWithoutDate && !isRectificationOpen(next)) {
     if (isReleased(next)) {
       // After repair: read from Financials, and only ever forward (a claim marked
       // Invoiced by hand is not put back to Invoice Pending).
