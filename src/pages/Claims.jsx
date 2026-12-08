@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger } from
 "@/components/ui/dropdown-menu";
 import { activateOnKey } from '@/lib/a11y';
+import { withStatusRules } from '@/components/shared/claimStatusRules';
 
 // ── Repairs table — fixed column widths (global config) ──
 // Every column has a fixed width (min = max) so the table never recomputes
@@ -343,7 +344,7 @@ export default function ClaimsPage() {
   const [createError, setCreateError] = useState(null);
 
   const createMutation = useMutation({
-    mutationFn: (newClaim) => base44.entities.Claim.create(newClaim),
+    mutationFn: (newClaim) => base44.entities.Claim.create(withStatusRules({}, newClaim)),
     onSuccess: () => { 
       queryClient.invalidateQueries({ queryKey: ['claims'] }); 
       setShowForm(false); 

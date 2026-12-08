@@ -223,3 +223,13 @@ export function describeAutoChanges(changes = []) {
     .map((c) => `${label[c.field]}: ${c.from || 'none'} → ${c.to || 'none'} (${c.reason})`)
     .join(' · ');
 }
+
+/**
+ * For a save that writes only some fields (a wizard step, a new claim, an
+ * import): the partial update with whatever the status rules work out added.
+ * `prev` is the claim as it stood ({} for a new claim).
+ */
+export function withStatusRules(prev, partial) {
+  const { patch } = applyStatusRules(prev || {}, { ...(prev || {}), ...partial });
+  return { ...partial, ...patch };
+}

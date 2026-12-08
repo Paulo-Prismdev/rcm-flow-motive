@@ -15,6 +15,7 @@ import WizardConfirmStep from './wizard/WizardConfirmStep';
 import { geocodeAddress } from '@/functions/geocodeAddress';
 import { sanitizeClaimData } from '@/components/shared/sanitizeClaimData';
 import { notifyError } from '@/lib/dialogs';
+import { withStatusRules } from '@/components/shared/claimStatusRules';
 
 // Derive the PDF template from the instruction type captured in the Pre-Check
 // (authorised_by). Orkin is a branded variant the user can still pick on the
@@ -178,7 +179,7 @@ export default function BodyshopAllocationWizard({ claim, isOpen, onClose, onAll
   // InstructionPreCheck persists each field edit immediately.
   const handlePreCheckUpdate = async (partial) => {
     try {
-      await base44.entities.Claim.update(claim.id, sanitizeClaimData(partial, claim));
+      await base44.entities.Claim.update(claim.id, withStatusRules(claim, sanitizeClaimData(partial, claim)));
       queryClient.invalidateQueries({ queryKey: ['claims'] });
       queryClient.invalidateQueries({ queryKey: ['claim', claim.id] });
     } catch (error) {
@@ -344,7 +345,7 @@ export default function BodyshopAllocationWizard({ claim, isOpen, onClose, onAll
         updateData.instruction_pdf_url = generatedPdfUrl;
       }
 
-      await base44.entities.Claim.update(claim.id, updateData);
+      await base44.entities.Claim.update(claim.id, withStatusRules(claim, updateData));
 
       if (selectedBodyshop.email) {
         try {

@@ -5,6 +5,7 @@ import { Upload, X, CheckCircle, AlertCircle, Loader2, FileSpreadsheet, Sparkles
 import { claimTypeFromText } from '@/components/shared/claimTypes';
 
 import useEscapeToClose from '@/hooks/useEscapeToClose';
+import { withStatusRules } from '@/components/shared/claimStatusRules';
 // Claim fields the AI can map to
 const CLAIM_FIELDS = [
   { key: 'reg', label: 'Vehicle Registration' },
@@ -133,10 +134,9 @@ const applyMapping = (row, mapping) => {
     }
   }
 
-  // Default job_status
-  if (!claim.job_status) claim.job_status = 'New';
-
-  return claim;
+  // Journey, internal status and extra status are filled in by the status rules
+  // (an imported legacy value such as "New" or "In Repair" is moved to its place).
+  return withStatusRules({}, claim);
 };
 
 const isEmptyRow = (row) => {

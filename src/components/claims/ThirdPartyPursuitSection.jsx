@@ -215,7 +215,9 @@ export default function ThirdPartyPursuitSection({ claim, onUpdate }) {
         loss_time: claim.loss_time,
         incident_location: claim.incident_location,
         circumstances: claim.circumstances,
-        job_status: 'New',
+        journey_status: 'Awaiting BID',
+        job_status: 'Awaiting BID',
+        secondary_status: 'New',
         date_received: new Date().toISOString().split('T')[0],
       });
       
