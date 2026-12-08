@@ -896,7 +896,11 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
   const handleUpdate = async (incoming, options = {}) => {
     const previous = claim;
     // Fill (or follow a change of insurer for) the Audatex network code from the directory.
-    const updatedData = isInternalUser ? withNetworkCode(incoming, previous, insurers) : incoming;
+    const withCode = isInternalUser ? withNetworkCode(incoming, previous, insurers) : incoming;
+    // The status rules: journey from the dates, internal status from the repairer,
+    // estimate, authority and Financials, extra status cleared when resolved.
+    const auto = isInternalUser ? applyStatusRules(previous, withCode) : { patch: {}, changes: [] };
+    const updatedData = { ...withCode, ...auto.patch };
     // Update local state immediately for instant UI feedback
     setClaim(updatedData);
     const saved = await onUpdate(updatedData);
@@ -911,13 +915,10 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
       queryClient.invalidateQueries({ queryKey: ['claims'] });
       notify(`Also updated ${r.records.join(' and ')}${r.claims ? ` and ${r.claims} other claim${r.claims === 1 ? '' : 's'}` : ''}`);
     }).catch(() => {});
-    const oldStatus = claim.job_status || 'New';
-    const newStatus = updatedData.job_status;
-    const oldSec = claim.secondary_status || '';
-    const newSec = updatedData.secondary_status || '';
-    const primaryChanged = !!(newStatus && newStatus !== oldStatus);
-    const secondaryChanged = updatedData.secondary_status !== undefined && newSec !== oldSec;
-    
+    // Did the person change a status themselves, or only the system?
+    const personChangedStatus = ['outcome', 'journey_status', 'secondary_status', 'tertiary_status']
+      .some((f) => (withCode[f] ?? null) !== (previous[f] ?? null));
+
     // Log all changes to activity log. A section that records its own history for
     // the fields it writes (Financials) asks us not to log them a second time.
     if (!options.skipFieldLog) {
@@ -934,14 +935,13 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
       });
     }
     
-    // Outcome and tertiary changes are recorded too, not just journey and secondary.
-    const statusRecord = buildStatusChangeRecord(claim, updatedData);
-    if ((primaryChanged || secondaryChanged || statusRecord) && !options.skipClaimUpdateLog) {
-        const parts = [];
-        if (primaryChanged) parts.push(`Status changed from "${oldStatus}" to "${newStatus}"`);
-        if (secondaryChanged) parts.push(`Secondary status changed from "${oldSec || 'None'}" to "${newSec || 'None'}"`);
-        if (statusRecord?.changed.includes('outcome')) parts.push(`Outcome changed from "${statusRecord.from.outcome || 'None'}" to "${statusRecord.to.outcome || 'None'}"`);
-        if (statusRecord?.changed.includes('tertiary')) parts.push(`Additional status changed from "${statusRecord.from.tertiary || 'None'}" to "${statusRecord.to.tertiary || 'None'}"`);
+    // Every status change is recorded, marked as made by the person or by the system.
+    const statusRecord = buildStatusChangeRecord(claim, updatedData, personChangedStatus ? 'manual' : 'auto');
+    if (statusRecord && !options.skipClaimUpdateLog) {
+        const label = { outcome: 'Outcome', journey: 'Journey', secondary: 'Internal status', tertiary: 'Extra status' };
+        const parts = statusRecord.changed.map((k) => `${label[k]}: "${statusRecord.from[k] || 'None'}" → "${statusRecord.to[k] || 'None'}"`);
+        const autoLine = describeAutoChanges(auto.changes);
+        if (autoLine) parts.push(`Set automatically: ${autoLine}`);
 
         try {
         await base44.entities.ClaimUpdate.create({
