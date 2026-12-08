@@ -246,6 +246,14 @@ export function withStatusRules(prev, partial) {
 export function cleanupStatusChanges(claim) {
   const prev = { ...claim };
   for (const f of [...JOURNEY_DATES, ...PRE_REPAIR_FIELDS]) prev[f] = null;
-  prev.bodyshop_id = claim.bodyshop_id; // not "removed" or "allocated"
-  return applyStatusRules(prev, claim);
+  const result = applyStatusRules(prev, claim);
+  // An intake status a handler chose (waiting on a claim number, indemnity…) is
+  // still true even though a repairer is on: the clean-up leaves it alone.
+  const keepIntake = claim.secondary_status && claim.secondary_status !== 'New' && INTAKE.includes(claim.secondary_status) && !isReleased(claim);
+  if (keepIntake && 'secondary_status' in result.patch && PRE.includes(result.patch.secondary_status)) {
+    const patch = { ...result.patch };
+    delete patch.secondary_status;
+    return { patch, changes: result.changes.filter((c) => c.field !== 'secondary_status') };
+  }
+  return result;
 }
