@@ -30,6 +30,7 @@ export function getGroupKey(c) {
   // salvage on a write-off.
   if (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date) return 'On Site';
   if (journey === 'On-Site') return 'On Site';
+  if (c.secondary_status === 'File Complete' && journey !== 'Rectification') return 'File Complete';
   if (journey === 'Returned to Customer' || journey === 'Salvage Collected') {
     return POST_REPAIR_GROUPS.includes(c.secondary_status) ? c.secondary_status : 'Awaiting BLD Invoice';
   }
@@ -41,7 +42,9 @@ export function getGroupKey(c) {
 const POST_REPAIR_GROUPS = INTERNAL_PHASES.find((p) => p.id === 'post_repair')?.statuses || [];
 
 // Group headers in order. Closed groups (Claim Complete, Cancelled) come last.
-export const CLOSED_GROUPS = ['Claim Complete', 'Cancelled'];
+// File Complete (every invoice paid and filed) is finished work too, so it sits
+// with the closed claims whether or not the journey has been moved to Claim Complete.
+export const CLOSED_GROUPS = ['File Complete', 'Claim Complete', 'Cancelled'];
 export const GROUP_STATUSES = [
   'New',
   'Awaiting BID',
@@ -50,7 +53,7 @@ export const GROUP_STATUSES = [
   'Awaiting Parts',
   'Repairs Complete',
   'Total Loss',
-  ...POST_REPAIR_GROUPS,
+  ...POST_REPAIR_GROUPS.filter((g) => !CLOSED_GROUPS.includes(g)),
   'Rectification',
   ...CLOSED_GROUPS,
 ];
