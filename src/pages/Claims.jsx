@@ -137,6 +137,38 @@ const groupBySub = (claims, statusOrder = []) => {
   return seen.map(k => [k, map[k]]);
 };
 
+// What the list search looks through: registrations, every reference and number,
+// and the people and companies on the claim. Spaces, dashes and slashes are ignored
+// (so "VO75 CSU" finds VO75CSU and "001 01 331181" finds 001-01-331181).
+const SEARCH_FIELDS = [
+  // Vehicles
+  'reg', 'tp_reg', 'make_model', 'tp_make_model',
+  // Numbers and references
+  'job_number', 'claim_ref', 'policy_number', 'referrer_ref', 'client_ref',
+  'tp_claim_ref', 'tp_policy_number', 'external_invoice_ref', 'audatex_code',
+  'credit_repair_company_account_ref',
+  // People and companies
+  'client_name', 'driver_contact_name', 'driver_name', 'tp_name', 'tp_driver_contact',
+  'insurer', 'tp_insurer', 'broker_name', 'tp_broker_name', 'referrer', 'file_handler',
+  'bodyshop', 'credit_repair_company_name', 'authorising_party_name', 'business_division',
+  // Contact details
+  'client_phone', 'client_email', 'driver_contact_phone', 'driver_contact_email', 'tp_phone', 'tp_email',
+];
+const squash = (v) => String(v ?? '').toLowerCase().replace(/[\s\-/.]+/g, '');
+const claimMatchesSearch = (c, term) => {
+  const words = String(term).toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const whole = squash(term);
+  const fields = SEARCH_FIELDS.map((f) => c[f]).filter((v) => v !== null && v !== undefined && v !== '');
+  // Also the invoice numbers recorded in Financials.
+  const items = c.invoice_tracker?.items || {};
+  Object.values(items).forEach((it) => { if (it?.invoice_number) fields.push(it.invoice_number); });
+  const text = fields.map((v) => String(v).toLowerCase()).join(' | ');
+  const squashed = fields.map(squash).join('|');
+  // The whole term with spacing ignored (a reg or reference typed with spaces),
+  // or every word found somewhere on the claim ("orkin ford").
+  return (whole && squashed.includes(whole)) || words.every((w) => text.includes(w));
+};
+
 // Whether record a was saved more recently than record b (by the server's updated time).
 const isNewer = (a, b) => {
   const ta = Date.parse(a?.updated_date || '');
@@ -379,13 +411,7 @@ export default function ClaimsPage() {
   const tabClaims = privateOnly ? allClaims.filter(isPrivateJob) : allClaims;
 
   const filteredClaims = tabClaims.filter(c => {
-    const s = searchTerm.toLowerCase();
-    const matchesSearch = !searchTerm ||
-      c.reg?.toLowerCase().includes(s) || c.client_name?.toLowerCase().includes(s) ||
-      c.job_number?.toLowerCase().includes(s) || c.insurer?.toLowerCase().includes(s) ||
-      c.referrer?.toLowerCase().includes(s) ||
-      c.business_division?.toLowerCase().includes(s) ||
-      c.driver_contact_name?.toLowerCase().includes(s);
+    const matchesSearch = !searchTerm.trim() || claimMatchesSearch(c, searchTerm);
     const matchesStatus = (!outcomeFilter || getClaimOutcome(c) === outcomeFilter)
       && (!journeyFilter || (c.journey_status || c.job_status) === journeyFilter)
       && (!internalFilter || (internalFilter === '__none__' ? !c.secondary_status : c.secondary_status === internalFilter))
@@ -989,7 +1015,7 @@ export default function ClaimsPage() {
             autoFocus={isPhone && phoneSearchOpen && !searchTerm}
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Search by reg, client, job number, driver..."
+            placeholder="Search reg, claim no., any reference, client, driver, third party, invoice no…"
             aria-label="Search claims"
             className="w-full pl-8 pr-3 py-2 text-sm bg-card border border-border rounded-lg focus:outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 text-foreground placeholder:text-ink-subtle transition-all"
           />
