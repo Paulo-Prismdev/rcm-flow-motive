@@ -8,14 +8,17 @@ import { computeUpdateStatusFlag, computeClientCommStatusFlag } from '@/componen
 import { formatUKRegistration } from '@/components/shared/formatRegistration';
 import {
   isOverdueClaim, isCommOverdue, isWarningClaim, getCountdownHours,
-  getInactiveHours, getInitials, getAvatarColor,
 } from './opsDashboardHelpers';
 
+// What needs doing: either 48-hour timer overdue or due within 12 hours, or a
+// flagged (starred) update. Claims whose timers have stopped (invoiced, total
+// loss, complete) only show here if they are flagged.
 const TABS = [
   { key: 'all', label: 'All' },
-  { key: 'overdue', label: 'Overdue comms' },
+  { key: 'case', label: 'Case overdue' },
+  { key: 'client', label: 'Client overdue' },
+  { key: 'due', label: 'Due soon' },
   { key: 'flagged', label: 'Flagged' },
-  { key: 'inactive', label: 'Inactive 48h+' },
 ];
 
 function Row({ claim, starred, onClick }) {
@@ -60,10 +63,8 @@ function Row({ claim, starred, onClick }) {
         <StatusBadge status={status} compact />
       </div>
 
-      {/* Handler avatar */}
-      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${getAvatarColor(claim.file_handler)}`}>
-        {getInitials(claim.file_handler)}
-      </div>
+      {/* Job number */}
+      <span className="hidden xl:block font-mono text-[12px] font-semibold text-link flex-shrink-0 w-[72px] text-right">{claim.job_number || ''}</span>
       <ChevronRight className="w-4 h-4 text-muted-foreground/70 flex-shrink-0" />
     </button>
   );
@@ -74,16 +75,15 @@ export default function NeedsActionPanel({ claims, starredClaimIds, emptyNote })
   const navigate = useNavigate();
 
   const filtered = useMemo(() => {
-    let list = claims.filter((c) => {
-      if (isOverdueClaim(c) || isWarningClaim(c)) return true;
-      if (starredClaimIds.has(c.id)) return true;
-      if (getInactiveHours(c) >= 48) return true;
-      return false;
-    });
-    if (tab === 'overdue') list = list.filter(isCommOverdue);
+    const caseOverdue = (c) => computeUpdateStatusFlag(c) === 'Red';
+    let list = claims.filter((c) => isOverdueClaim(c) || isWarningClaim(c) || starredClaimIds.has(c.id));
+    if (tab === 'case') list = list.filter(caseOverdue);
+    if (tab === 'client') list = list.filter(isCommOverdue);
+    if (tab === 'due') list = list.filter((c) => isWarningClaim(c) && !isOverdueClaim(c));
     if (tab === 'flagged') list = list.filter((c) => starredClaimIds.has(c.id));
-    if (tab === 'inactive') list = list.filter((c) => getInactiveHours(c) >= 48);
-    return list.sort((a, b) => (getCountdownHours(b) ?? Infinity) - (getCountdownHours(a) ?? Infinity));
+    // Most overdue first, then soonest due; flagged-only claims after those.
+    const urgency = (c) => (isOverdueClaim(c) || isWarningClaim(c) ? (getCountdownHours(c) ?? Infinity) : Infinity);
+    return list.sort((a, b) => urgency(a) - urgency(b));
   }, [claims, starredClaimIds, tab]);
 
   const openClaim = (claim) => navigate(createPageUrl('Claims') + '?id=' + claim.id);
@@ -93,7 +93,7 @@ export default function NeedsActionPanel({ claims, starredClaimIds, emptyNote })
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-muted-foreground" />
-          <h2 className="text-[15px] font-semibold text-foreground">Needs action today</h2>
+          <h2 className="text-[15px] font-semibold text-foreground">Needs action</h2>
           <span className="text-[12px] text-muted-foreground">{filtered.length}</span>
         </div>
       </div>
