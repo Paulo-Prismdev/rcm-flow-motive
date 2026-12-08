@@ -16,12 +16,13 @@ import { notify, notifyError, askConfirm } from '@/lib/dialogs';
 // Nothing is written until an admin has looked down the list and pressed Apply.
 
 const FIELD_LABEL = {
+  outcome: 'Outcome',
   journey_status: 'Journey',
   secondary_status: 'Internal',
   tertiary_status: 'Extra',
   invoice_status: 'Invoice status',
 };
-const SHOWN_FIELDS = ['journey_status', 'secondary_status', 'tertiary_status'];
+const SHOWN_FIELDS = ['outcome', 'journey_status', 'secondary_status', 'tertiary_status'];
 
 export default function StatusMigrationReview() {
   const { data: me, isLoading: meLoading } = useQuery({ queryKey: ['currentUser'], queryFn: () => base44.auth.me() });
@@ -45,18 +46,20 @@ function StatusCleanup() {
   const rows = useMemo(() => claims
     .filter((c) => !c.draft)
     .map((c) => {
-      const { patch, changes } = cleanupStatusChanges(c);
+      const { patch, changes, flag } = cleanupStatusChanges(c);
       const shown = changes.filter((ch) => SHOWN_FIELDS.includes(ch.field));
-      return { claim: c, patch, changes, shown };
+      return { claim: c, patch, changes, shown, flag, writes: Object.keys(patch).length > 0 };
     })
-    .filter((r) => Object.keys(r.patch).length > 0), [claims]);
+    .filter((r) => r.writes || r.flag), [claims]);
 
   const [excluded, setExcluded] = useState(() => new Set());
   const [search, setSearch] = useState('');
   const [fieldFilter, setFieldFilter] = useState('');
 
   const visible = rows.filter((r) => {
-    if (fieldFilter === '__quiet__' ? r.shown.length > 0 : fieldFilter && !r.shown.some((ch) => ch.field === fieldFilter)) return false;
+    if (fieldFilter === '__flag__' ? !r.flag
+      : fieldFilter === '__quiet__' ? (r.shown.length > 0 || !r.writes)
+        : fieldFilter && !r.shown.some((ch) => ch.field === fieldFilter)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     const c = r.claim;
@@ -64,15 +67,16 @@ function StatusCleanup() {
   });
 
   const counts = useMemo(() => {
-    const out = { journey_status: 0, secondary_status: 0, tertiary_status: 0, quiet: 0 };
+    const out = { outcome: 0, journey_status: 0, secondary_status: 0, tertiary_status: 0, quiet: 0, flag: 0 };
     rows.forEach((r) => {
       SHOWN_FIELDS.forEach((f) => { if (r.shown.some((ch) => ch.field === f)) out[f] += 1; });
-      if (!r.shown.length) out.quiet += 1;
+      if (r.writes && !r.shown.length) out.quiet += 1;
+      if (r.flag) out.flag += 1;
     });
     return out;
   }, [rows]);
 
-  const selected = rows.filter((r) => !excluded.has(r.claim.id));
+  const selected = rows.filter((r) => r.writes && !excluded.has(r.claim.id));
   const toggle = (id) => setExcluded((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -123,9 +127,12 @@ function StatusCleanup() {
   const handleDownload = () => {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [['Job', 'Reg', 'Client', 'Field', 'From', 'To', 'Why'].map(esc).join(',')];
-    rows.forEach((r) => r.changes.forEach((ch) => {
-      lines.push([r.claim.job_number, r.claim.reg, r.claim.client_name, FIELD_LABEL[ch.field] || ch.field, ch.from, ch.to, ch.reason].map(esc).join(','));
-    }));
+    rows.forEach((r) => {
+      r.changes.forEach((ch) => {
+        lines.push([r.claim.job_number, r.claim.reg, r.claim.client_name, FIELD_LABEL[ch.field] || ch.field, ch.from, ch.to, ch.reason].map(esc).join(','));
+      });
+      if (r.flag) lines.push([r.claim.job_number, r.claim.reg, r.claim.client_name, 'To check', '', '', r.flag].map(esc).join(','));
+    });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -163,14 +170,16 @@ function StatusCleanup() {
         <div className="neomorph p-6 text-sm text-center text-muted-foreground">Every claim's statuses are already in their place.</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
             {[
+              ['outcome', 'Outcome suggested'],
               ['journey_status', 'Journey corrected'],
               ['secondary_status', 'Internal status corrected'],
               ['tertiary_status', 'Extra status corrected'],
               ['__quiet__', 'Invoice status / legacy copy only'],
+              ['__flag__', 'To check by hand'],
             ].map(([key, label]) => {
-              const n = key === '__quiet__' ? counts.quiet : counts[key];
+              const n = key === '__quiet__' ? counts.quiet : key === '__flag__' ? counts.flag : counts[key];
               const on = fieldFilter === key;
               return (
                 <button key={key} type="button" onClick={() => setFieldFilter(on ? '' : key)}
@@ -186,7 +195,7 @@ function StatusCleanup() {
             <Input placeholder="Search job, reg or client…" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-9 text-sm" />
             <span className="text-xs text-muted-foreground">{visible.length} of {rows.length} claims shown · untick any you want left as they are</span>
             <Button size="sm" variant="ghost" onClick={() => setExcluded(new Set())}>Tick all</Button>
-            <Button size="sm" variant="ghost" onClick={() => setExcluded(new Set(rows.map((r) => r.claim.id)))}>Untick all</Button>
+            <Button size="sm" variant="ghost" onClick={() => setExcluded(new Set(rows.filter((r) => r.writes).map((r) => r.claim.id)))}>Untick all</Button>
           </div>
 
           <div className="flex-1 overflow-auto neomorph">
@@ -202,7 +211,7 @@ function StatusCleanup() {
                 {visible.map((r) => (
                   <tr key={r.claim.id} className={`border-b border-border align-top ${excluded.has(r.claim.id) ? 'opacity-50' : ''}`}>
                     <td className="p-2">
-                      <input type="checkbox" checked={!excluded.has(r.claim.id)} onChange={() => toggle(r.claim.id)} aria-label={`Include ${r.claim.job_number || r.claim.reg}`} />
+                      {r.writes && <input type="checkbox" checked={!excluded.has(r.claim.id)} onChange={() => toggle(r.claim.id)} aria-label={`Include ${r.claim.job_number || r.claim.reg}`} />}
                     </td>
                     <td className="p-2 whitespace-nowrap">
                       <div className="font-medium">{r.claim.job_number || '—'} · {r.claim.reg || '—'}</div>
@@ -218,6 +227,7 @@ function StatusCleanup() {
                           <span className="text-muted-foreground">— {ch.reason}</span>
                         </div>
                       ))}
+                      {r.flag && <div className="text-warning-fg">⚠ {r.flag} — not changed; add the date on the claim.</div>}
                     </td>
                   </tr>
                 ))}
