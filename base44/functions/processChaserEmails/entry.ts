@@ -64,6 +64,7 @@ function getConditionValue(claim: any, field: string): any {
       if (claim.journey_status) return claim.journey_status;
       return (claim.on_site_date && !claim.hand_over_date) ? 'On-Site' : '';
     case 'secondary_status': return claim.secondary_status || '';
+    case 'tertiary_status': return claim.tertiary_status || '';
     case 'invoice_status': return claim.invoice_status || '';
     case 'claim_type': return claim.claim_type || '';
     case 'is_total_loss': return isTotalLossClaim(claim);

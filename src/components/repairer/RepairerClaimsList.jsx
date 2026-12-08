@@ -9,6 +9,7 @@ import ClaimStatusBadges from '@/components/shared/ClaimStatusBadges';
 import ClaimCardFieldsModal from '@/components/claims/ClaimCardFieldsModal';
 import { Settings2, FileText, ChevronRight, Filter, X } from 'lucide-react';
 import { activateOnKey } from '@/lib/a11y';
+import { isRepairerFinished, isCancelledClaim } from '@/components/shared/claimOutcome';
 
 const FILTERS = ['active', 'completed', 'all'];
 
@@ -99,9 +100,9 @@ export default function RepairerClaimsList({ claims, onViewClaim }) {
 
   const filteredClaims = tabClaims.filter(c => {
     if (filter === 'active') {
-      if (['Completed', 'Cancelled', 'Total Loss'].includes(c.job_status)) return false;
+      if (isRepairerFinished(c)) return false;
     } else if (filter === 'completed') {
-      if (c.job_status !== 'Completed') return false;
+      if (!isRepairerFinished(c) || isCancelledClaim(c)) return false;
     }
     const q = search.toLowerCase();
     const matchesSearch = !q ||

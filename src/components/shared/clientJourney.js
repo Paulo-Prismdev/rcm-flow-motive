@@ -45,7 +45,7 @@ export function clientJourney(claim) {
   switch (journey) {
     case 'Booked In': index = 1; break;
     case 'On-Site':
-      index = (claim?.authority_received || claim?.secondary_status === 'In Repair') ? 3 : 2;
+      index = (claim?.authority_received || claim?.secondary_status === 'Authorised') ? 3 : 2;
       break;
     case 'Awaiting Parts': index = 3; held = 'Waiting for parts'; break;
     case 'Repairs Complete': index = 4; break;

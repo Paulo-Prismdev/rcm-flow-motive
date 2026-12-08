@@ -9,7 +9,8 @@ import { claimFilterFor, claimForPortal, currentUser, portalScope } from '../../
  * Repairers pass `view`: 'accepted' (their jobs, the default) or 'pending' (jobs sent
  * to them that they have not yet accepted, excluding closed ones).
  */
-const CLOSED = ['Completed', 'Cancelled', 'Total Loss'];
+// Outcomes that end the job for a repairer still to accept it.
+const CLOSED = ['Cancelled', 'Total Loss'];
 
 Deno.serve(async (req) => {
   try {
@@ -28,7 +29,7 @@ Deno.serve(async (req) => {
 
     let claims = await base44.asServiceRole.entities.Claim.filter(filter, '-created_date', 5000);
     if (scope.kind === 'bodyshop' && view === 'pending') {
-      claims = (claims || []).filter((c: any) => !CLOSED.includes(c.job_status));
+      claims = (claims || []).filter((c: any) => !CLOSED.includes(c.outcome) && !c.hand_over_date && !['Returned to Customer', 'Claim Complete'].includes(c.journey_status || c.job_status));
     }
 
     return Response.json({ claims: (claims || []).map((c: any) => claimForPortal(c, scope.kind)) });

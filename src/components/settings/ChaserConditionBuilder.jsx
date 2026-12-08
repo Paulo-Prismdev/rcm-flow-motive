@@ -1,13 +1,14 @@
 import React from 'react';
 import { Plus, X } from 'lucide-react';
-import { JOURNEY_STATUSES, SECONDARY_STATUSES } from '@/components/shared/claimStatusV2';
+import { JOURNEY_STATUSES, SECONDARY_STATUSES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
 
 // ── Condition field catalog ──
 // Each field is derived from real claim state (dates where relevant), not raw
 // status labels, so conditions stay accurate even when statuses lag behind dates.
 export const CHASER_FIELDS = [
   { value: 'journey_status', label: 'Journey Status', type: 'enum', options: JOURNEY_STATUSES.map((s) => s.name), hint: 'Date-aware: a claim with an on-site date and no hand-over date counts as "On-Site".' },
-  { value: 'secondary_status', label: 'Secondary Status', type: 'enum', options: SECONDARY_STATUSES },
+  { value: 'secondary_status', label: 'Internal Status', type: 'enum', options: SECONDARY_STATUSES },
+  { value: 'tertiary_status', label: 'Extra Status', type: 'enum', options: EXTRA_STATUSES },
   { value: 'invoice_status', label: 'Invoice Status', type: 'enum', options: ['Not Ready for Invoicing', 'Ready to Invoice', 'Invoice Required - Pending', 'Invoiced', 'Invoice Paid', 'Invoice Overdue', 'Not Applicable'] },
   { value: 'claim_type', label: 'Claim Type', type: 'enum', options: ['Fault Claim', 'Non-Fault - Own Insurer', '3rd Party Insurer Direct', '3rd Party Paying Privately', 'Credit Repair', 'Glass Claim', 'Paying Privately'] },
   { value: 'is_total_loss', label: 'Total Loss', type: 'boolean', hint: "True when the claim's status is Total Loss." },

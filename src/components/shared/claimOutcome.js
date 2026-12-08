@@ -82,6 +82,12 @@ export const isCancelledClaim = (claim) => getClaimOutcome(claim) === CANCELLED_
 
 const isClosedStage = (claim) => ['Claim Complete', 'Completed'].includes(claim?.journey_status || claim?.job_status);
 
+/** For the repairer's portal: the job is finished on their side once cancelled,
+ *  written off, or the vehicle has gone back to the customer. */
+export const isRepairerFinished = (claim) =>
+  isCancelledClaim(claim) || isTotalLossClaim(claim) || (!!claim?.hand_over_date && (claim?.journey_status || claim?.job_status) !== 'Rectification')
+  || ['Returned to Customer', 'Claim Complete'].includes(claim?.journey_status || claim?.job_status);
+
 /** Whether the claim is finished: cancelled, or closed out at Claim Complete. */
 export const isClaimClosed = (claim) => isCancelledClaim(claim) || isClosedStage(claim);
 

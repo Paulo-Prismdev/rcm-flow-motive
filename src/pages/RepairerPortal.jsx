@@ -11,6 +11,7 @@ import RepairerProductsTab from '@/components/repairer/RepairerProductsTab';
 import TyreRequestForm from '@/components/repairer/TyreRequestForm';
 import ReferrerClaimDetail from '@/components/referrer/ReferrerClaimDetail';
 import { usePortalClaims } from '@/components/shared/usePortalClaims';
+import { isRepairerFinished } from '@/components/shared/claimOutcome';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -91,7 +92,7 @@ export default function RepairerPortal() {
     );
   }
 
-  const activeClaims = claims.filter(c => !['Completed', 'Cancelled', 'Total Loss'].includes(c.job_status));
+  const activeClaims = claims.filter(c => !isRepairerFinished(c));
   const pendingEstimates = estimates.filter(e => !['Completed', 'Cancelled'].includes(e.status));
   const activeParts = parts.filter(p => !['Complete', 'Cancelled'].includes(p.sourcing_status));
 
