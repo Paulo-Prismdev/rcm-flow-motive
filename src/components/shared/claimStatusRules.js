@@ -178,6 +178,8 @@ export function applyStatusRules(prev = {}, next = {}) {
   // A claim closed at Claim Complete with no hand-over (or salvage) date is not
   // second-guessed: the clean-up lists it so the date can be added.
   const closedWithoutDate = val(next.journey_status) === 'Claim Complete' && !isReleased(next);
+  // Back in for rectification: an old or unknown internal status reads as In Repair.
+  if (isRectificationOpen(next) && unknown) set('secondary_status', 'In Repair', 'Back in for rectification');
   if ((!userSet.secondary || unknown || movedAcross) && !swapped && !closedWithoutDate && !isRectificationOpen(next)) {
     if (isReleased(next)) {
       // After repair: read from Financials, and only ever forward (a claim marked
