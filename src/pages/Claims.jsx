@@ -16,8 +16,7 @@ import { format } from 'date-fns';
 import { useStatusConfigs } from '../components/shared/StatusConfigContext';
 import { getJourneyColor, isExceptionJourney, SECONDARY_STATUSES, JOURNEY_STATUSES, INTERNAL_PHASES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
 import { getGroupKey, OPEN_GROUP_STATUSES } from '@/components/shared/claimGrouping';
-import { OUTCOMES } from '@/components/shared/claimOutcome';
-import { getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
+import { OUTCOMES, getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
 import { isClosedJourney, isUpdateTrackingClosed, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
 import { useToast } from "@/components/ui/use-toast";
 import { sanitizeClaimData } from '@/components/shared/sanitizeClaimData';
@@ -213,7 +212,7 @@ export default function ClaimsPage() {
   const scrollRef = React.useRef(null);
   const savedScrollTop = React.useRef(0);
   const queryClient = useQueryClient();
-  const { allStatuses: statusConfigs, claimStatuses } = useStatusConfigs();
+  const { allStatuses: statusConfigs } = useStatusConfigs();
 
   const { data: currentUser } = useQuery({ queryKey: ['currentUser'], queryFn: () => base44.auth.me() });
   const isInternalUser = currentUser?.user_type === 'internal';
