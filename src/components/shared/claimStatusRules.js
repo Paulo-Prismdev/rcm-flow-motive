@@ -259,16 +259,35 @@ export function withStatusRules(prev, partial) {
  * behind, retired or on the wrong level are changed).
  */
 export function cleanupStatusChanges(claim) {
-  const prev = { ...claim };
+  // A write-off typed into the internal or extra status on a claim still marked
+  // as a repair: suggested as Potential Total Loss (kept on the repair journey,
+  // so nothing is lost) for the reviewer to confirm.
+  let base = claim;
+  const outcomeHint = [claim.secondary_status, claim.tertiary_status].map(val)
+    .find((v) => v === TOTAL_LOSS_OUTCOME || v === 'Potential Total Loss');
+  const outcomeChange = outcomeHint && getClaimOutcome(claim) === 'Repair'
+    ? { field: 'outcome', from: val(claim.outcome) || 'Repair', to: 'Potential Total Loss', reason: `The claim was marked "${outcomeHint}" in a status` }
+    : null;
+  if (outcomeChange) base = { ...claim, outcome: 'Potential Total Loss' };
+
+  const prev = { ...base };
   for (const f of [...JOURNEY_DATES, ...PRE_REPAIR_FIELDS]) prev[f] = null;
-  const result = applyStatusRules(prev, claim);
+  let result = applyStatusRules(prev, base);
   // An intake status a handler chose (waiting on a claim number, indemnity…) is
   // still true even though a repairer is on: the clean-up leaves it alone.
-  const keepIntake = claim.secondary_status && claim.secondary_status !== 'New' && INTAKE.includes(claim.secondary_status) && !isReleased(claim);
+  const keepIntake = base.secondary_status && base.secondary_status !== 'New' && INTAKE.includes(base.secondary_status) && !isReleased(base);
   if (keepIntake && 'secondary_status' in result.patch && PRE.includes(result.patch.secondary_status)) {
     const patch = { ...result.patch };
     delete patch.secondary_status;
-    return { patch, changes: result.changes.filter((c) => c.field !== 'secondary_status') };
+    result = { patch, changes: result.changes.filter((c) => c.field !== 'secondary_status') };
   }
-  return result;
+  if (outcomeChange) {
+    result = { patch: { outcome: 'Potential Total Loss', ...result.patch }, changes: [outcomeChange, ...result.changes] };
+  }
+  // Worth a look by hand: an after-repair status with no hand-over date.
+  const after = { ...base, ...result.patch };
+  const flag = internalPhaseOf(val(after.secondary_status)) === 'post_repair' && !isReleased(after)
+    ? `Internal status is "${after.secondary_status}" but there is no ${getClaimOutcome(after) === TOTAL_LOSS_OUTCOME ? 'salvage collected' : 'hand-over'} date`
+    : null;
+  return { ...result, flag };
 }
