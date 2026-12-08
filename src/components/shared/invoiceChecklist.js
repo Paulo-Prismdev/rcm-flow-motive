@@ -229,6 +229,8 @@ export function invoiceContext(claim, vatExcess) {
     secondReferrerEnabled: tracker.second_referrer_enabled === true,
     hasSecondReferrerName: !!tracker.second_referrer_name,
     totalLoss,
+    // A write-off the client kept has no salvage agent, so no salvage agent invoice.
+    clientRetainedSalvage: claim?.salvage_disposition === 'Retained by client',
     // A total loss job carries none of the VAT & excess invoices — the salvage
     // invoice and the Total Loss Confirmation stand in their place — so handling
     // the client's VAT and excess reads as not applying to it, and neither the
