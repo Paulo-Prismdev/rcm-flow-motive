@@ -1,30 +1,6 @@
 import { computeUpdateStatusFlag, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
-import { isExceptionJourney } from '@/components/shared/claimStatusV2';
-import { getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
+import { isCancelledClaim } from '@/components/shared/claimOutcome';
 import { deriveInvoiceStatus, computeInvoiceSummary, claimInvoiceContext } from '@/components/shared/invoiceChecklist';
-
-export const PIPELINE_STAGES = [
-  { key: 'new', label: 'New', color: '#3b82f6' },
-  { key: 'estimate', label: 'Estimate', color: '#a855f7' },
-  { key: 'authority', label: 'Authority', color: '#f59e0b' },
-  { key: 'instructed', label: 'Instructed', color: '#6366f1' },
-  { key: 'on_site', label: 'On-Site', color: '#06b6d4' },
-  { key: 'handover', label: 'Hand-Over', color: '#0d9488' },
-  { key: 'complete', label: 'Complete', color: '#22c55e' },
-];
-
-export function getPipelineStage(claim) {
-  const journey = claim.journey_status || claim.job_status;
-  const secondary = claim.secondary_status;
-  if (isExceptionOutcome(getClaimOutcome(claim)) || isExceptionJourney(journey)) return null;
-  if (journey === 'Claim Complete' || secondary === 'File Complete') return 'complete';
-  if (journey === 'Returned to Customer' || journey === 'Repairs Complete') return 'handover';
-  if (journey === 'On-Site' || journey === 'Awaiting Parts' || journey === 'Rectification' || secondary === 'In Repair' || (claim.on_site_date && !claim.hand_over_date)) return 'on_site';
-  if (journey === 'Booked In') return 'instructed';
-  if (['Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'].includes(secondary)) return 'authority';
-  if (['Awaiting Estimate', 'Awaiting Private Estimate', 'Waiting Indemnity Details', 'Waiting Repairer Allocation'].includes(secondary)) return 'estimate';
-  return 'new';
-}
 
 // A claim's value, always ex VAT: the final repair cost (as on Financials, entered
 // inc VAT) where known, otherwise the authorised amount, otherwise the estimate.
@@ -105,12 +81,6 @@ export function getCountdownHours(claim) {
   return (Math.min(...deadlines) - now) / 3600000;
 }
 
-export function getInactiveHours(claim) {
-  const ref = claim.last_updated_at || claim.last_file_update || claim.created_date;
-  if (!ref) return Infinity;
-  return (Date.now() - new Date(ref).getTime()) / 3600000;
-}
-
 export function formatGBP(value) {
   if (!value || isNaN(value)) return '£0';
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(value);
@@ -150,9 +120,4 @@ export function getAvatarColor(name) {
   if (!name) return AVATAR_COLORS[0];
   const hash = name.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
-
-export function matchesHandler(claim, user) {
-  if (!user) return false;
-  return claim.file_handler === user.full_name || claim.file_handler === user.email;
 }
