@@ -159,16 +159,19 @@ export function applyStatusRules(prev = {}, next = {}) {
   // Liability…) moves across to the extra status, where it belongs; an internal
   // status that had been typed into the extra status swaps the other way.
   const typed = val(next.secondary_status);
+  let swapped = false;
   if (typed && isCurrentExtra(typed)) {
     const currentExtra = val(next.tertiary_status);
     const swap = isCurrentInternal(currentExtra) ? currentExtra : '';
+    swapped = !!swap;
     if (!currentExtra || !isCurrentExtra(currentExtra)) set('tertiary_status', typed, 'Moved from the internal status');
     set('secondary_status', swap, swap ? 'Swapped with the extra status' : `${typed} is an extra status`);
   }
   const secondary = val(next.secondary_status);
   const unknown = secondary && !isCurrentInternal(secondary);
   const movedAcross = !!typed && !secondary;
-  if ((!userSet.secondary || unknown || movedAcross) && !isRectificationOpen(next)) {
+  // A status swapped across is the handler's own choice: it is kept as it is.
+  if ((!userSet.secondary || unknown || movedAcross) && !swapped && !isRectificationOpen(next)) {
     if (isReleased(next)) {
       // After repair: read from Financials, and only ever forward (a claim marked
       // Invoiced by hand is not put back to Invoice Pending).
