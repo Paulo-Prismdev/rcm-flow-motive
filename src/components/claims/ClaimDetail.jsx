@@ -1526,7 +1526,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
         );
 
       case 'dates':
-        return <ClaimFieldsSection title="Key dates" icon={Calendar} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={datesCards(claim, { totalLoss, isRectification })} />;
+        return <ClaimFieldsSection title="Key dates" icon={Calendar} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={datesCards(claim)} />;
 
       case 'bodyshop':
         return (

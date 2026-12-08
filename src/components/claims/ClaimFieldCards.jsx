@@ -150,6 +150,29 @@ function FieldInput({ def, claim, draft, setDraft, showLabel }) {
         case 'date':
             control = <input type="date" value={toInputDate(raw)} onChange={(e) => put(e.target.value || null)} className={inputCls} />;
             break;
+        case 'keydate': {
+            // A key date that can be marked as not applying to this job.
+            const naMap = merged.key_dates_na || {};
+            const na = naMap[def.key] === true;
+            const setNA = (on) => setDraft((d) => ({
+                ...d,
+                key_dates_na: { ...((d.key_dates_na ?? claim.key_dates_na) || {}), [def.key]: on },
+                ...(on ? { [def.key]: null } : {}),
+            }));
+            control = (
+                <>
+                    <input type="date" value={na ? '' : toInputDate(raw)} disabled={na}
+                        onChange={(e) => put(e.target.value || null)} className={`${inputCls} ${na ? 'opacity-50' : ''}`} />
+                    {def.canNA && (
+                        <label className="flex items-center gap-2 mt-3 text-sm text-foreground cursor-pointer">
+                            <input type="checkbox" checked={na} onChange={(e) => setNA(e.target.checked)} className="w-4 h-4" />
+                            Not applicable to this job
+                        </label>
+                    )}
+                </>
+            );
+            break;
+        }
         case 'currency':
         case 'number':
             control = (

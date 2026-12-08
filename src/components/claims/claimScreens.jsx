@@ -6,6 +6,7 @@ import { excessLabel } from '../shared/excessState';
 import { COVERED_BY_OPTIONS, contributionRoute, payeeDetails, viaRepairerShare } from '../shared/excessContribution';
 import { fmtDate, fmtMoney, joinLines } from './ClaimFieldCards';
 import { formatAuthorisingParty } from '../shared/authorisingParty';
+import { keyDateDefs, completionBlockers, describeBlockers, isKeyDateNA, SALVAGE_OPTIONS } from '../shared/keyDates';
 
 export const CLAIM_TYPES = [
   'Fault Claim', 'Non-Fault - Own Insurer', '3rd Party Insurer Direct', '3rd Party Paying Privately',
@@ -136,52 +137,39 @@ export const insuranceCards = (claim, { ExcessForm }) => {
   ];
 };
 
-export const datesCards = (claim, { totalLoss, isRectification }) => {
-  const d = (key, label, extra = {}) => ({ key, label, type: 'date', optional: true, ...extra });
-  const rectSet = ['rectification_booking_in_date', 'rectification_completion_date', 'rectification_hand_over_date'].some((k) => claim[k]);
-  return [
-    {
-      title: 'Estimate & authority',
-      fields: [
-        d('estimate_completed', 'Estimate completed'),
-        d('supplementary_estimate_completed', 'Supplementary estimate'),
-        d('authority_received', 'Authority received'),
-        d('supplementary_authority_received', 'Supplementary authority'),
-        d('final_authority_received', 'Final authority'),
-      ],
-    },
-    {
-      title: 'Repair',
-      fields: [
-        d('bs_instructed', 'Bodyshop instructed'),
-        d('booking_in_date', 'Booking in (BID)'),
-        d('on_site_date', 'On site'),
-        // A write-off's vehicle is never handed back: the salvage collection is the
-        // date that takes it off site, so it sits here in place of the hand-back.
-        d('salvage_collected_date', 'Salvage collected', { hidden: !totalLoss }),
-        d('ecd', 'Est. completion (ECD)'),
-        d('completion_date', 'Repair completed'),
-        d('hand_over_date', 'Handed back', { hidden: totalLoss }),
-      ],
-    },
-    {
-      title: 'Claim',
-      fields: [
-        d('date_received', 'Date received', { optional: false }),
-        d('total_loss_marked_date', 'Total loss marked', { hidden: !totalLoss }),
-        d('claim_complete_date', 'Claim complete'),
-      ],
-    },
-    {
-      title: 'Rectification',
-      hidden: !isRectification && !rectSet,
-      fields: [
-        d('rectification_booking_in_date', 'Booking in', { readOnly: !isRectification }),
-        d('rectification_completion_date', 'Completed', { readOnly: !isRectification }),
-        d('rectification_hand_over_date', 'Handed back', { readOnly: !isRectification }),
-      ],
-    },
-  ];
+export const datesCards = (claim) => {
+  const defs = keyDateDefs(claim);
+  const blockers = completionBlockers(claim);
+  const field = (def) => {
+    if (def.kind === 'salvage') {
+      return {
+        key: 'salvage_disposition', label: 'Salvage', type: 'select', options: SALVAGE_OPTIONS,
+        optional: !def.required, hint: 'Who has the vehicle now',
+      };
+    }
+    if (def.kind === 'complete') {
+      const done = !!claim.claim_complete_date;
+      return {
+        key: 'claim_complete_date', label: def.label, type: 'date', optional: true,
+        // A claim is completed only once every date above is in or marked N/A.
+        readOnly: !done && blockers.length > 0,
+        hint: !done && blockers.length ? `Still needed first: ${describeBlockers(blockers)}` : undefined,
+      };
+    }
+    return {
+      key: def.key,
+      label: def.label,
+      type: 'keydate',
+      canNA: def.canNA,
+      optional: !def.required,
+      hint: def.hint,
+      display: (c) => (isKeyDateNA(c, def.key) && !c[def.key] ? 'N/A' : fmtDate(c[def.key])),
+    };
+  };
+  const order = ['Estimate & authority', 'Repair', 'Vehicle & salvage', 'Rectification', 'Claim'];
+  return order
+    .map((title) => ({ title, fields: defs.filter((d) => d.card === title).map(field) }))
+    .filter((card) => card.fields.length > 0);
 };
 
 export const estimateCards = (claim, { networkCodes = [], insurerName = '' } = {}) => {
