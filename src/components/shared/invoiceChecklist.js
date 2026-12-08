@@ -298,6 +298,7 @@ function matchesRequirement(requirement, ctx) {
     case 'not_private_paying': return !ctx.privatePaying;
     case 'total_loss': return !!ctx.totalLoss;
     case 'not_total_loss': return !ctx.totalLoss;
+    case 'salvage_agent': return !!ctx.totalLoss && !ctx.clientRetainedSalvage;
     case 'has_repairer': return !!ctx.hasRepairer;
     case 'hire': return !!ctx.hire;
     case 'hire_split': return !!ctx.hireSplit;

@@ -229,7 +229,8 @@ export const INVOICE_ITEMS = [
     kind: 'document',
     direction: 'in',
     dateLabel: 'Received',
-    requires: 'total_loss',
+    // No salvage agent when the client kept the vehicle.
+    requires: ['total_loss', 'salvage_agent'],
     extraFigures: [
       {
         key: 'storage_charge_ex_vat',
@@ -343,7 +344,7 @@ export const INVOICE_ITEMS = [
     section: 'out',
     direction: 'out',
     dateLabel: 'Sent',
-    requires: ['total_loss', 'has_repairer'],
+    requires: ['total_loss', 'has_repairer', 'salvage_agent'],
     party: 'repairer',
     amountSource: 'storage_fee',
     varianceReason: 'Storage charge or our share of it changed',
