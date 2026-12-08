@@ -113,6 +113,7 @@ import { generateClaimOverviewPdf } from './claimOverviewPdf';
 import ClaimStatusEditForm from './ClaimStatusEditForm';
 import { isUpdateTrackingClosed, computeUpdateStatusFlag, computeClientCommStatusFlag, buildStatusChangeRecord, resetsCaseTimer, resetsClientTimer } from '../shared/claimStatusUpdate';
 import { applyStatusRules, describeAutoChanges } from '../shared/claimStatusRules';
+import { completesClaim, completionBlockers, describeBlockers } from '../shared/keyDates';
 import { saveTimeLogInBackground } from '../shared/saveTimeLogInBackground';
 
 import { askConfirm, notify, notifyError } from '@/lib/dialogs';
@@ -901,6 +902,14 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     // estimate, authority and Financials, extra status cleared when resolved.
     const auto = isInternalUser ? applyStatusRules(previous, withCode) : { patch: {}, changes: [] };
     const updatedData = { ...withCode, ...auto.patch };
+    // A claim is only completed once every key date it needs is in or marked N/A.
+    if (completesClaim(previous, updatedData)) {
+      const blockers = completionBlockers(updatedData);
+      if (blockers.length) {
+        notifyError('This claim cannot be completed yet', new Error(`Still needed: ${describeBlockers(blockers)}. Add them on Key dates, or mark them N/A.`));
+        return false;
+      }
+    }
     // Update local state immediately for instant UI feedback
     setClaim(updatedData);
     const saved = await onUpdate(updatedData);

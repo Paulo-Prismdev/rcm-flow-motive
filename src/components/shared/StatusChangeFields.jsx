@@ -11,6 +11,7 @@ import {
 } from './claimStatusV2';
 import { OUTCOMES, CANCELLED_OUTCOME, getClaimOutcome, getOutcomeDescription } from './claimOutcome';
 import { useStatusConfigs } from './StatusConfigContext';
+import { completionBlockers, describeBlockers } from './keyDates';
 
 // The claim status form: outcome, journey stage, then the two internal statuses.
 // value: { outcome, journey, secondary, tertiary, on_site_date, hand_over_date,
@@ -57,6 +58,10 @@ export default function StatusChangeFields({ value, onChange, claim }) {
     configured.find(s => s.status_name === name)?.description || getInternalStatusDescription(name);
 
   const outcome = value?.outcome || getClaimOutcome(claim);
+  // Claim Complete is offered only once every key date is in or marked N/A.
+  const alreadyComplete = (claim?.journey_status || claim?.job_status) === 'Claim Complete';
+  const blockers = alreadyComplete ? [] : completionBlockers({ ...claim, outcome });
+  const completeBlocked = blockers.length > 0;
   const isCancelled = outcome === CANCELLED_OUTCOME;
   const journeyStages = journeyStatusesForOutcome(outcome);
   const nextSteps = nextJourneySteps(value?.journey, outcome);
@@ -182,7 +187,11 @@ export default function StatusChangeFields({ value, onChange, claim }) {
         <label className={labelCls}>Journey Status</label>
         <select value={journeyValue} onChange={(e) => set('journey', e.target.value)} className={selectCls}>
           <option value="">No journey status</option>
-          {journeyStages.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+          {journeyStages.map((s) => (
+            <option key={s.name} value={s.name} disabled={s.name === 'Claim Complete' && completeBlocked}>
+              {s.name}{s.name === 'Claim Complete' && completeBlocked ? ' (key dates outstanding)' : ''}
+            </option>
+          ))}
           {/* A stage left over from the other journey (e.g. a salvage stage on a
               claim that is being switched back to a repair) stays visible so it
               is not silently replaced. */}
@@ -191,10 +200,13 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           )}
         </select>
         {journeyLabelFor(journeyValue) && <p className={hintCls}>{journeyLabelFor(journeyValue)}</p>}
+        {completeBlocked && (
+          <p className="text-xs text-warning-fg mt-1">Can't be completed yet — still needed: {describeBlockers(blockers)} (Key dates).</p>
+        )}
         {nextSteps.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap mt-2">
             <span className="text-xs text-muted-foreground">Next step:</span>
-            {nextSteps.map((step, i) => (
+            {nextSteps.filter((step) => !(step === 'Claim Complete' && completeBlocked)).map((step, i) => (
               <button
                 key={step}
                 type="button"

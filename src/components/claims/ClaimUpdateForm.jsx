@@ -10,6 +10,7 @@ import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import StatusChangeFields from "@/components/shared/StatusChangeFields";
 import { CANCELLED_OUTCOME, getClaimOutcome } from "@/components/shared/claimOutcome";
 import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
+import { completesClaim, completionBlockers, describeBlockers } from "@/components/shared/keyDates";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
 import { getAvailableUpdateTypes } from "@/components/shared/claimTypeLogic";
@@ -234,6 +235,21 @@ export default function ClaimUpdateForm({
     if (!isReferrer && newUpdate.update_type !== 'Status Change' && newUpdate.update_type !== 'General Update' && !newUpdate.direction) { setSubmitError('Please select a direction (Incoming or Outgoing)'); return; }
     if (!isReferrer && newUpdate.update_type !== 'Status Change' && newUpdate.update_type !== 'General Update' && newUpdate.direction && !newUpdate.platform) { setSubmitError('Please select a platform'); return; }
     if (newUpdate.update_type !== 'Status Change' && !newUpdate.description.trim()) { setSubmitError('Please enter a description'); return; }
+
+    // A claim is only completed once every key date it needs is in or marked N/A.
+    if (newUpdate.update_type === 'Status Change') {
+      const after = { ...claim, ...buildStatusChangeClaimUpdate(claim, {
+        outcome: newUpdate.new_outcome, journey: newUpdate.new_journey, secondary: newUpdate.new_secondary_status, tertiary: newUpdate.new_tertiary_status,
+        claim_complete_date: newUpdate.new_claim_complete_date,
+      }, 'Status Change') };
+      if (completesClaim(claim, after)) {
+        const blockers = completionBlockers(after);
+        if (blockers.length) {
+          setSubmitError(`This claim can't be completed yet. Still needed: ${describeBlockers(blockers)}. Add them on Key dates, or mark them N/A.`);
+          return;
+        }
+      }
+    }
 
     // Block true completion (cancelled or invoiced) while a starred/flagged
     // update exists. Returning the vehicle / total loss does NOT count as
