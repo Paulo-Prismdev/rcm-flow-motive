@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { ChevronDown, Pencil } from 'lucide-react';
+import { Check, ChevronDown, Copy, Pencil } from 'lucide-react';
 import FieldEditSheet from '../shared/FieldEditSheet';
 import AddressLookupInput from '../shared/AddressLookupInput';
 import BrokerCombobox from '../shared/BrokerCombobox';
@@ -12,8 +12,8 @@ import { claimPatchFromThirdParty } from '../shared/thirdPartyFields';
 
 // ── Claim detail screens: one look everywhere ──
 // Every screen is a few small cards with a heading. Inside a card every field is the
-// same row: the label, the value, and a pencil. Tapping the row (or the pencil) opens
-// the edit box for that field; the screen itself never changes look.
+// same row: the label, the value, a copy button and a pencil. The pencil opens the
+// edit box for that field; the screen itself never changes look.
 //
 // A field is described once:
 //   { key, label, type, options, display(claim), value(claim), patch(value, claim),
@@ -96,37 +96,70 @@ export function FieldCard({ title, action, children, wide, todo = 0, collapsible
     );
 }
 
+// Copies text, falling back for browsers without the clipboard API.
+async function copyText(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        } catch {
+            return false;
+        }
+    }
+}
+
+const iconBtn = 'flex-shrink-0 w-8 h-8 rounded-lg border border-border bg-card shadow-card flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors';
+
+// One field: label, value, a copy button (when there is something to copy) and a
+// pencil. Only the pencil opens the edit box, so the value can be selected and
+// copied without the box popping up.
 export function FieldRow({ label, value, empty, onEdit, multiline, readOnly, hint, href, emptyText = 'Not set', quietEmpty = false }) {
     const isEmpty = empty ?? isBlank(value);
     const canEdit = !!onEdit && !readOnly;
+    const [copied, setCopied] = useState(false);
+    const copyable = !isEmpty && (typeof value === 'string' || typeof value === 'number') && String(value) !== 'N/A';
+    const copy = async (e) => {
+        e.stopPropagation();
+        if (await copyText(String(value))) {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+        }
+    };
     const body = isEmpty ? (
         <span className={`font-normal ${quietEmpty ? 'text-muted-foreground' : 'text-warning-fg'}`}>{emptyText}</span>
     ) : href ? (
-        <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-link hover:underline break-all">{value}</a>
+        <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline break-all">{value}</a>
     ) : value;
-    const onKey = (e) => { if (canEdit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEdit(); } };
     return (
         <div
             data-field-row={label}
-            role={canEdit ? 'button' : undefined}
-            tabIndex={canEdit ? 0 : undefined}
-            onClick={canEdit ? onEdit : undefined}
-            onKeyDown={onKey}
-            className={`flex gap-3 px-4 py-2.5 min-h-[48px] border-t border-border first:border-t-0 ${multiline ? 'flex-col sm:flex-row sm:items-start' : 'items-center'} ${canEdit ? 'cursor-pointer hover:bg-muted/50 active:bg-muted/70' : ''} transition-colors`}
+            className={`group flex gap-3 px-4 py-2.5 min-h-[48px] border-t border-border first:border-t-0 ${multiline ? 'flex-col sm:flex-row sm:items-start' : 'items-center'}`}
         >
             <div className={`flex-shrink-0 text-[13px] leading-snug text-muted-foreground ${multiline ? 'sm:w-36 sm:pt-[7px]' : 'w-[40%] sm:w-36'}`}>{label}</div>
             <div className={`flex items-center gap-2 flex-1 min-w-0 ${multiline ? 'w-full items-start' : ''}`}>
-                <div className={`flex-1 min-w-0 text-[14.5px] leading-snug font-medium text-foreground break-words ${multiline ? 'whitespace-pre-line sm:pt-[5px]' : ''} ${readOnly && !isEmpty ? 'text-foreground/80' : ''}`}>
+                <div className={`flex-1 min-w-0 text-[14.5px] leading-snug font-medium text-foreground break-words select-text ${multiline ? 'whitespace-pre-line sm:pt-[5px]' : ''} ${readOnly && !isEmpty ? 'text-foreground/80' : ''}`}>
                     {body}
                     {hint && <div className="text-xs font-normal text-muted-foreground mt-0.5">{hint}</div>}
                 </div>
+                {copyable && (
+                    <button type="button" onClick={copy} className={iconBtn} aria-label={`Copy ${label || 'value'}`} title={copied ? 'Copied' : 'Copy'}>
+                        {copied ? <Check className="w-3.5 h-3.5 text-success-fg" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                )}
                 {canEdit && (
-                    <span
-                        className="flex-shrink-0 w-8 h-8 rounded-lg border border-border bg-card shadow-card flex items-center justify-center text-muted-foreground"
-                        aria-hidden="true"
-                    >
+                    <button type="button" onClick={onEdit} className={iconBtn} aria-label={`Edit ${label || 'field'}`} title="Edit">
                         <Pencil className="w-3.5 h-3.5" />
-                    </span>
+                    </button>
                 )}
             </div>
         </div>
