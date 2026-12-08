@@ -14,7 +14,9 @@ import ClaimQuickViewModal from '../components/claims/ClaimQuickViewModal';
 import { formatUKRegistration } from '../components/shared/formatRegistration';
 import { format } from 'date-fns';
 import { useStatusConfigs } from '../components/shared/StatusConfigContext';
-import { getJourneyColor, isExceptionJourney, SECONDARY_STATUSES, JOURNEY_STATUSES } from '@/components/shared/claimStatusV2';
+import { getJourneyColor, isExceptionJourney, SECONDARY_STATUSES, JOURNEY_STATUSES, INTERNAL_PHASES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
+import { getGroupKey, OPEN_GROUP_STATUSES } from '@/components/shared/claimGrouping';
+import { OUTCOMES } from '@/components/shared/claimOutcome';
 import { getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
 import { isClosedJourney, isUpdateTrackingClosed, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
 import { useToast } from "@/components/ui/use-toast";
@@ -106,37 +108,12 @@ const calculateUpdateStatus = (claim) => {
   return sinceCreated >= 48 ? 'Red' : 'Amber';
 };
 
-// v2 grouping: Journey status drives the group when set; claims without a
-// journey status fall back to their Secondary status. "On Site" (via the
-// on_site_date marker) and "Cancelled" are special-cased as before.
-const getGroupKey = (c) => {
-  const journey = c.journey_status || c.job_status;
-  // A cancelled job is closed: it groups as Cancelled wherever its journey stopped.
-  if (isCancelledClaim(c)) return 'Cancelled';
-  // Rectification is its own group — claims stay there until the journey changes,
-  // regardless of on-site markers from the original repair.
-  if (journey === 'Rectification') return 'Rectification';
-  if (c.secondary_status === 'New') return 'New';
-  // On site until the vehicle leaves: a repair leaves when it is handed back, a
-  // write-off when the salvage is collected. A write-off with no collection date yet
-  // is still sitting on site.
-  if (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date) return 'On Site';
-  if (c.journey_status && !isExceptionJourney(c.journey_status)) {
-    if (c.journey_status === 'On-Site') return 'On Site';
-    // "Returned to Customer" claims group by their secondary status directly
-    // in the main list rather than nesting under a journey group.
-    if (c.journey_status === 'Returned to Customer') return c.secondary_status || 'Returned to Customer';
-    return c.journey_status;
-  }
-  return c.secondary_status || journey || 'New';
-};
-
 // Sub-group key: within a top-level group, further group by the secondary status
 // A cancelled job is closed on its own: it never sits in a stage sub-group, so
 // whatever stage it was cancelled from is not shown against it.
 const getSubGroupKey = (c) => {
   if (isCancelledClaim(c)) return 'Cancelled';
-  return c.secondary_status || c.journey_status || c.job_status || 'Unspecified';
+  return c.secondary_status || 'No internal status';
 };
 
 // Group claims by sub-group key, sorted by the configured status order.
@@ -186,7 +163,11 @@ const changedFields = (next, prev) => {
 
 export default function ClaimsPage() {
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState([]);
+  // Status filters, one per level.
+  const [outcomeFilter, setOutcomeFilter] = useState('');
+  const [journeyFilter, setJourneyFilter] = useState('');
+  const [internalFilter, setInternalFilter] = useState('');
+  const [extraFilter, setExtraFilter] = useState('');
   const [claimTypeFilter, setClaimTypeFilter] = useState('');
   const [insurerFilter, setInsurerFilter] = useState('');
   const [authorisingPartyFilter, setAuthorisingPartyFilter] = useState('');
@@ -268,36 +249,10 @@ export default function ClaimsPage() {
     }
   }, [backorderedParts]);
 
-  // Group order mirrors the order of statuses configured in Settings
-  // (ClaimStatusConfig, sorted by sort_order). The full known secondary +
-  // journey status sets are merged in so every status appears in the main
-  // table even if not explicitly configured. Only "Claim Complete" and
-  // "Cancelled" are excluded — they sit in the "Closed" bucket at the bottom.
-  const availableStatuses = useMemo(() => {
-    const configured = (claimStatuses || [])
-      .filter(s => s.is_active !== false)
-      .map(s => s.status_name);
-    const closedStatuses = new Set(['Claim Complete', 'Cancelled']);
-    const journeyNames = JOURNEY_STATUSES.map(s => s.name);
-    const merged = [...new Set([...configured, ...SECONDARY_STATUSES, ...journeyNames])];
-    let result = merged.filter(s => !closedStatuses.has(s));
-    const known = new Set(result);
-    if (!known.has('Awaiting BID')) {
-      const idx = result.indexOf('New');
-      result.splice(idx >= 0 ? idx + 1 : 0, 0, 'Awaiting BID');
-      known.add('Awaiting BID');
-    }
-    if (!known.has('On Site')) {
-      const idx = result.indexOf('Awaiting BID');
-      result.splice(idx >= 0 ? idx + 1 : result.length, 0, 'On Site');
-      known.add('On Site');
-    }
-    if (!known.has('Rectification')) {
-      result.push('Rectification');
-      known.add('Rectification');
-    }
-    return result;
-  }, [claimStatuses]);
+  // The group headers, in order (Claim Complete and Cancelled sit in the Closed
+  // bucket at the bottom). Sub-groups within each are ordered by internal status.
+  const availableStatuses = OPEN_GROUP_STATUSES;
+  const subGroupOrder = SECONDARY_STATUSES;
 
   // Collapse all groups by default on load
   useEffect(() => {
@@ -398,7 +353,7 @@ export default function ClaimsPage() {
   };
 
   const clearAllFilters = () => {
-    setSearchTerm(''); setStatusFilter([]); setClaimTypeFilter('');
+    setSearchTerm(''); setOutcomeFilter(''); setJourneyFilter(''); setInternalFilter(''); setExtraFilter(''); setClaimTypeFilter('');
     setInsurerFilter(''); setAuthorisingPartyFilter(''); setReferrerFilter(''); setRepairerFilter('');
     setUpdateStatusFilter(''); setRepairerAcceptanceFilter(''); setHasBackorderedPartsFilter(false);
     setBusinessDivisionFilter(''); setOverdueOnly(false);
@@ -406,7 +361,7 @@ export default function ClaimsPage() {
     setInvoiceFilter(''); setPrivateOnly(false);
   };
 
-  const activeFiltersCount = [(statusFilter?.length || 0) > 0, claimTypeFilter, insurerFilter, authorisingPartyFilter, referrerFilter, repairerFilter, businessDivisionFilter, updateStatusFilter, repairerAcceptanceFilter, hasBackorderedPartsFilter, overdueOnly, privateOnly, dateFrom, dateTo, invoiceFilter].filter(Boolean).length;
+  const activeFiltersCount = [outcomeFilter, journeyFilter, internalFilter, extraFilter, claimTypeFilter, insurerFilter, authorisingPartyFilter, referrerFilter, repairerFilter, businessDivisionFilter, updateStatusFilter, repairerAcceptanceFilter, hasBackorderedPartsFilter, overdueOnly, privateOnly, dateFrom, dateTo, invoiceFilter].filter(Boolean).length;
 
   const allClaims = showArchived ? claims : claims.filter(c => !c.archived);
   const isPrivateJob = (c) => c.claim_type === 'Paying Privately' || c.claim_type === '3rd Party Paying Privately';
@@ -421,7 +376,10 @@ export default function ClaimsPage() {
       c.referrer?.toLowerCase().includes(s) ||
       c.business_division?.toLowerCase().includes(s) ||
       c.driver_contact_name?.toLowerCase().includes(s);
-    const matchesStatus = !statusFilter.length || (c.job_statuses || []).some(st => statusFilter.includes(st));
+    const matchesStatus = (!outcomeFilter || getClaimOutcome(c) === outcomeFilter)
+      && (!journeyFilter || (c.journey_status || c.job_status) === journeyFilter)
+      && (!internalFilter || (internalFilter === '__none__' ? !c.secondary_status : c.secondary_status === internalFilter))
+      && (!extraFilter || (extraFilter === '__any__' ? !!c.tertiary_status : c.tertiary_status === extraFilter));
     const matchesClaimType = !claimTypeFilter || c.claim_type === claimTypeFilter;
     const matchesInsurer = !insurerFilter || c.insurer === insurerFilter;
     const matchesAuthorisingParty = !authorisingPartyFilter || authorisingPartyOrganisation(c) === authorisingPartyFilter;
@@ -429,7 +387,7 @@ export default function ClaimsPage() {
     const matchesRepairer = !repairerFilter || c.bodyshop === repairerFilter;
     const matchesUpdateStatus = !updateStatusFilter || calculateUpdateStatus(c) === updateStatusFilter;
     let matchesRepairerAcceptance = true;
-    if (repairerAcceptanceFilter === 'awaiting') matchesRepairerAcceptance = c.bodyshop_id && !c.repairer_accepted && !['Completed','Cancelled','Total Loss'].includes(c.job_status);
+    if (repairerAcceptanceFilter === 'awaiting') matchesRepairerAcceptance = c.bodyshop_id && !c.repairer_accepted && !isCancelledClaim(c) && getClaimOutcome(c) !== 'Total Loss' && !c.hand_over_date;
     else if (repairerAcceptanceFilter === 'accepted') matchesRepairerAcceptance = c.repairer_accepted === true;
     const matchesBackorders = !hasBackorderedPartsFilter || claimIdsWithBackorders.has(c.id);
     const matchesBusinessDivision = !businessDivisionFilter || c.business_division === businessDivisionFilter;
@@ -1152,6 +1110,44 @@ export default function ClaimsPage() {
               </div>
             ))}
             <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Outcome</label>
+              <select value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)}
+                className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
+                <option value="">All outcomes</option>
+                {OUTCOMES.map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Journey</label>
+              <select value={journeyFilter} onChange={e => setJourneyFilter(e.target.value)}
+                className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
+                <option value="">All journey stages</option>
+                {[...new Set(JOURNEY_STATUSES.map(s => s.name))].map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Internal status</label>
+              <select value={internalFilter} onChange={e => setInternalFilter(e.target.value)}
+                className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
+                <option value="">All internal statuses</option>
+                <option value="__none__">None set</option>
+                {INTERNAL_PHASES.map(p => (
+                  <optgroup key={p.id} label={p.label}>
+                    {p.statuses.map(n => <option key={n} value={n}>{n}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Extra status</label>
+              <select value={extraFilter} onChange={e => setExtraFilter(e.target.value)}
+                className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
+                <option value="">All</option>
+                <option value="__any__">Any extra status</option>
+                {EXTRA_STATUSES.map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-medium text-muted-foreground mb-0.5">Update Status</label>
               <select value={updateStatusFilter} onChange={e => setUpdateStatusFilter(e.target.value)}
                 className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
@@ -1254,7 +1250,6 @@ export default function ClaimsPage() {
               {availableStatuses.map(statusGroup => {
                 const claimsInGroup = cardClaims.filter(c => getGroupKey(c) === statusGroup);
                  if (claimsInGroup.length === 0) return null;
-                 if (statusFilter.length > 0 && !statusFilter.includes(statusGroup)) return null;
                  const isCollapsed = collapsedGroups[statusGroup];
                  const dotColor = getStatusDot(statusGroup);
                  return (
@@ -1268,7 +1263,7 @@ export default function ClaimsPage() {
                       <span className="text-sm font-semibold text-foreground">{statusGroup}</span>
                       <span className="text-xs text-muted-foreground ml-1">{claimsInGroup.length}</span>
                     </div>
-                    {!isCollapsed && groupBySub(claimsInGroup, availableStatuses).map(([subKey, subClaims]) => {
+                    {!isCollapsed && groupBySub(claimsInGroup, subGroupOrder).map(([subKey, subClaims]) => {
                       const hasSubHeader = claimsInGroup.length > subClaims.length;
                       const subCollapsed = hasSubHeader && isSubGroupCollapsed(statusGroup, subKey);
                       return (
@@ -1297,7 +1292,7 @@ export default function ClaimsPage() {
                     const st = getGroupKey(c);
                     return !known.has(st);
                     });
-                    if (ungrouped.length === 0 || statusFilter.length > 0) return null;
+                    if (ungrouped.length === 0) return null;
                     const isCollapsed = collapsedGroups['__other__'];
                     return (
                     <React.Fragment>
@@ -1307,7 +1302,7 @@ export default function ClaimsPage() {
                       <span className="text-sm font-semibold text-foreground">Closed</span>
                       <span className="text-xs text-muted-foreground ml-1">{ungrouped.length}</span>
                     </div>
-                    {!isCollapsed && groupBySub(ungrouped, availableStatuses).map(([subKey, subClaims]) => {
+                    {!isCollapsed && groupBySub(ungrouped, subGroupOrder).map(([subKey, subClaims]) => {
                       const hasSubHeader = ungrouped.length > subClaims.length;
                       const subCollapsed = hasSubHeader && isSubGroupCollapsed('__other__', subKey);
                       return (
@@ -1365,8 +1360,7 @@ export default function ClaimsPage() {
                 {availableStatuses.map(statusGroup => {
                   const claimsInGroup = filteredClaims.filter(c => getGroupKey(c) === statusGroup);
                   if (claimsInGroup.length === 0) return null;
-                  if (statusFilter.length > 0 && !statusFilter.includes(statusGroup)) return null;
-                  const isCollapsed = collapsedGroups[statusGroup];
+                   const isCollapsed = collapsedGroups[statusGroup];
                   const dotColor = getStatusDot(statusGroup);
                   return (
                     <React.Fragment key={statusGroup}>
@@ -1383,7 +1377,7 @@ export default function ClaimsPage() {
                           </div>
                         </td>
                       </tr>
-                      {!isCollapsed && groupBySub(claimsInGroup, availableStatuses).map(([subKey, subClaims]) => {
+                      {!isCollapsed && groupBySub(claimsInGroup, subGroupOrder).map(([subKey, subClaims]) => {
                         const hasSubHeader = claimsInGroup.length > subClaims.length;
                         const subCollapsed = hasSubHeader && isSubGroupCollapsed(statusGroup, subKey);
                         return (
@@ -1413,7 +1407,7 @@ export default function ClaimsPage() {
                 {(() => {
                   const known = new Set(availableStatuses);
                   const ungrouped = filteredClaims.filter(c => !known.has(getGroupKey(c)));
-                  if (ungrouped.length === 0 || statusFilter.length > 0) return null;
+                  if (ungrouped.length === 0) return null;
                   const isCollapsed = collapsedGroups['__other__'];
                   return (
                     <React.Fragment>
@@ -1427,7 +1421,7 @@ export default function ClaimsPage() {
                           </div>
                         </td>
                       </tr>
-                      {!isCollapsed && groupBySub(ungrouped, availableStatuses).map(([subKey, subClaims]) => {
+                      {!isCollapsed && groupBySub(ungrouped, subGroupOrder).map(([subKey, subClaims]) => {
                         const hasSubHeader = ungrouped.length > subClaims.length;
                         const subCollapsed = hasSubHeader && isSubGroupCollapsed('__other__', subKey);
                         return (

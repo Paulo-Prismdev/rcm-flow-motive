@@ -1,10 +1,8 @@
-// Shared v2 claim grouping logic — mirrors the internal Claims page so the
-// external portals (Referrer / Client / Repairer) group and badge claims the
-// same way: Secondary status drives the group, with dedicated "On Site" and
-// "Cancelled" groups, and exception journey statuses shown as badges.
+// Shared claim grouping — the Repairs list, the portals, the dashboard and the
+// reports all group claims with getGroupKey below.
 
-import { SECONDARY_STATUSES, JOURNEY_STATUSES, getJourneyColor, isExceptionJourney } from './claimStatusV2';
-import { isCancelledClaim } from './claimOutcome';
+import { INTERNAL_PHASES, JOURNEY_STATUSES, getJourneyColor, isExceptionJourney } from './claimStatusV2';
+import { isCancelledClaim, getClaimOutcome } from './claimOutcome';
 
 const STATUS_COLORS = {
   blue: '#3b82f6', green: '#22c55e', orange: '#f97316',
@@ -12,63 +10,56 @@ const STATUS_COLORS = {
   gray: '#6b7280', cyan: '#06b6d4', indigo: '#6366f1', amber: '#f59e0b',
 };
 
-// Journey status drives the group when set; claims without a journey status
-// fall back to their Secondary status. "On Site" (via the on_site_date marker)
-// and "Cancelled" are special-cased as before.
+// The one grouping used by the Repairs list, the portals, the dashboard and
+// reports, so a claim sits in the same place everywhere:
+//   Cancelled / Claim Complete      → closed
+//   Rectification                   → its own group
+//   internal status New             → New
+//   vehicle on site (dates)         → On Site
+//   back with the customer          → its after-repair internal status
+//                                     (Awaiting BLD Invoice … File Complete)
+//   total loss                      → Total Loss
+//   otherwise                       → the journey stage
 export function getGroupKey(c) {
   const journey = c.journey_status || c.job_status;
-  // A cancelled job is closed: it groups as Cancelled wherever its journey stopped.
   if (isCancelledClaim(c)) return 'Cancelled';
-  // Rectification is its own group — claims stay there until the journey changes,
-  // regardless of on-site markers from the original repair.
+  if (journey === 'Claim Complete') return 'Claim Complete';
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
-  // On-site check takes priority: if the vehicle has been marked on site and
-  // not yet handed over, it belongs in the "On Site" group regardless of its
-  // journey status (e.g. even if journey is still "Awaiting BID").
   // On site until the vehicle leaves: handed back on a repair, or collected as
   // salvage on a write-off.
   if (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date) return 'On Site';
-  if (c.journey_status && !isExceptionJourney(c.journey_status)) {
-    if (c.journey_status === 'On-Site') return 'On Site';
-    // "Returned to Customer" claims group by their secondary status directly
-    // in the main list rather than nesting under a journey group.
-    if (c.journey_status === 'Returned to Customer') return c.secondary_status || 'Returned to Customer';
-    return c.journey_status;
+  if (journey === 'On-Site') return 'On Site';
+  if (journey === 'Returned to Customer' || journey === 'Salvage Collected') {
+    return POST_REPAIR_GROUPS.includes(c.secondary_status) ? c.secondary_status : 'Awaiting BLD Invoice';
   }
-  return c.secondary_status || journey || 'New';
+  if (getClaimOutcome(c) === 'Total Loss' || journey === 'Total Loss') return 'Total Loss';
+  if (journey && !isExceptionJourney(journey)) return journey;
+  return 'New';
 }
 
-// Ordered list of group headers — "Awaiting BID" prepended, "On Site" inserted
-// before "In Repair", and "Cancelled" appended at the end.
-export const GROUP_STATUSES = (() => {
-  const idx = SECONDARY_STATUSES.indexOf('In Repair');
-  const at = idx === -1 ? SECONDARY_STATUSES.length : idx;
-  return [
-    'Awaiting BID',
-    ...SECONDARY_STATUSES.slice(0, at),
-    'On Site',
-    ...SECONDARY_STATUSES.slice(at),
-    'Rectification',
-    'Cancelled',
-  ];
-})();
+const POST_REPAIR_GROUPS = INTERNAL_PHASES.find((p) => p.id === 'post_repair')?.statuses || [];
 
-// Build a group list that includes any custom statuses from ClaimStatusConfig
-// that aren't already in the base list. Pass the ClaimStatusConfig array (e.g.
-// from useStatusConfigs().claimStatuses). Falls back to GROUP_STATUSES.
-export function buildGroupStatuses(configuredStatuses) {
-  if (!configuredStatuses || configuredStatuses.length === 0) return GROUP_STATUSES;
-  const active = configuredStatuses
-    .filter(s => s.is_active !== false)
-    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-    .map(s => s.status_name);
-  const known = new Set(GROUP_STATUSES);
-  const extras = active.filter(s => !known.has(s));
-  if (extras.length === 0) return GROUP_STATUSES;
-  const cancelledIdx = GROUP_STATUSES.indexOf('Cancelled');
-  if (cancelledIdx === -1) return [...GROUP_STATUSES, ...extras];
-  return [...GROUP_STATUSES.slice(0, cancelledIdx), ...extras, ...GROUP_STATUSES.slice(cancelledIdx)];
+// Group headers in order. Closed groups (Claim Complete, Cancelled) come last.
+export const CLOSED_GROUPS = ['Claim Complete', 'Cancelled'];
+export const GROUP_STATUSES = [
+  'New',
+  'Awaiting BID',
+  'Booked In',
+  'On Site',
+  'Awaiting Parts',
+  'Repairs Complete',
+  'Total Loss',
+  ...POST_REPAIR_GROUPS,
+  'Rectification',
+  ...CLOSED_GROUPS,
+];
+export const OPEN_GROUP_STATUSES = GROUP_STATUSES.filter((g) => !CLOSED_GROUPS.includes(g));
+
+// Kept for older callers: the group list no longer takes custom statuses (a
+// status name can only belong to one level, so there is nothing to add).
+export function buildGroupStatuses() {
+  return GROUP_STATUSES;
 }
 
 // Dot colour for a group header. statusConfigs is the ClaimStatusConfig list
@@ -78,6 +69,8 @@ export function getStatusDot(statusName, statusConfigs) {
   if (statusName === 'Awaiting BID') return STATUS_COLORS.indigo;
   if (statusName === 'On Site') return STATUS_COLORS.cyan;
   if (statusName === 'Cancelled') return STATUS_COLORS.red;
+  if (statusName === 'Total Loss') return STATUS_COLORS.orange;
+  if (statusName === 'Claim Complete') return STATUS_COLORS.green;
   const cfg = statusConfigs?.find((s) => s.status_name === statusName);
   return STATUS_COLORS[cfg?.color] || STATUS_COLORS[getJourneyColor(statusName)] || '#6b7280';
 }
