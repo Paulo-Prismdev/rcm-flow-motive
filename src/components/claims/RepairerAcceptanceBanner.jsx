@@ -39,7 +39,9 @@ export default function RepairerAcceptanceBanner({ claim, onUpdate, canEdit, cur
   if (claim.repairer_accepted) {
     const how = claim.repairer_accepted_source === 'manual'
       ? `Recorded by ${claim.repairer_accepted_by || 'RCM'}`
-      : 'Confirmed by the repairer on the portal';
+      : claim.repairer_accepted_source === 'portal'
+        ? 'Confirmed by the repairer on the portal'
+        : 'Marked accepted (allocated before acceptance was tracked)';
     return (
       <div className="mb-4 p-3 rounded-lg border-2 border-success bg-success-bg flex items-center gap-3">
         <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center flex-shrink-0">
