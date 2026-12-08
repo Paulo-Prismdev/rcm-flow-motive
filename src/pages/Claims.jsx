@@ -257,13 +257,13 @@ export default function ClaimsPage() {
   // (?group=Invoiced) opens that one group.
   useEffect(() => {
     if (availableStatuses.length > 0) {
-      const open = new URLSearchParams(location.search).get('group');
+      const open = new URLSearchParams(window.location.search).get('group');
       const collapsed = {};
       availableStatuses.forEach(s => { collapsed[s] = s !== open; });
       collapsed['__other__'] = open !== 'Closed';
       setCollapsedGroups(collapsed);
     }
-  }, [availableStatuses.length, location.search]);
+  }, [availableStatuses.length]);
 
   const uniqueInsurers = [...new Set(claims.map(c => c.insurer).filter(Boolean))].sort();
   const uniqueAuthorisingParties = [...new Set(
