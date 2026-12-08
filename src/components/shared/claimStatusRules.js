@@ -114,6 +114,14 @@ export function applyStatusRules(prev = {}, next = {}) {
     tertiary: changed(prev, next, 'tertiary_status'),
   };
 
+  // Stray spaces typed into a status (e.g. "Parts Delay ") are tidied first.
+  for (const f of ['journey_status', 'secondary_status', 'tertiary_status']) {
+    if (typeof next[f] === 'string' && next[f] !== next[f].trim()) {
+      patch[f] = next[f].trim() || null;
+      next = { ...next, [f]: patch[f] };
+    }
+  }
+
   const outcome = getClaimOutcome(next);
 
   // A cancelled job holds its outcome and nothing else.
