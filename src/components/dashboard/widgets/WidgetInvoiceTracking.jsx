@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { DollarSign, AlertCircle, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
+import { computeInvoiceSummary, claimInvoiceContext } from '@/components/shared/invoiceChecklist';
 
 export default function WidgetInvoiceTracking({ config, isEditMode }) {
   const { data: claims = [] } = useQuery({
@@ -33,9 +34,20 @@ export default function WidgetInvoiceTracking({ config, isEditMode }) {
   const allRecords = [...claims, ...estimates, ...engineering, ...parts];
   const readyToInvoice = allRecords.filter(r => r.invoice_status === 'Ready to Invoice').length;
   const overdueInvoices = allRecords.filter(r => r.invoice_status === 'Invoice Overdue').length;
-  const totalInvoiceValue = allRecords
-    .filter(r => r.invoice_status === 'Ready to Invoice' || r.invoice_status === 'Invoice Required - Pending')
-    .reduce((sum, r) => sum + (r.invoice_amount || 0), 0);
+  // Value of our invoices still to go out, ex VAT, worked out from each claim's
+  // Financials (the invoices we raise that are not yet sent or paid).
+  const totalInvoiceValue = claims
+    .filter(c => ['Ready to Invoice', 'Invoice Required - Pending'].includes(c.invoice_status))
+    .reduce((sum, c) => {
+      try {
+        const { rows } = computeInvoiceSummary(c, claimInvoiceContext(c));
+        return sum + rows
+          .filter(({ item, state }) => item.direction === 'out' && item.kind !== 'document' && !state.notApplicable && !state.paid && !state.date)
+          .reduce((s, { state }) => s + (Number(state.ex) || 0), 0);
+      } catch {
+        return sum;
+      }
+    }, 0);
 
   const thisMonth = claims.filter(c => {
     const date = new Date(c.created_date);
@@ -44,7 +56,7 @@ export default function WidgetInvoiceTracking({ config, isEditMode }) {
   }).length;
 
   const metrics = [
-    { label: 'Ready to Invoice', value: isEditMode ? '–' : readyToInvoice, sub: `£${totalInvoiceValue.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, accent: 'text-emerald-600', bar: 'bg-emerald-500', barPct: Math.min(100, readyToInvoice * 5) },
+    { label: 'Ready to Invoice', value: isEditMode ? '–' : readyToInvoice, sub: `£${totalInvoiceValue.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ex VAT`, accent: 'text-emerald-600', bar: 'bg-emerald-500', barPct: Math.min(100, readyToInvoice * 5) },
     { label: 'Overdue', value: isEditMode ? '–' : overdueInvoices, sub: 'Requires attention', accent: 'text-rose-600', bar: 'bg-rose-500', barPct: Math.min(100, overdueInvoices * 10) },
     { label: 'New This Month', value: isEditMode ? '–' : thisMonth, sub: 'Cases opened', accent: 'text-blue-600', bar: 'bg-blue-500', barPct: Math.min(100, thisMonth * 4) },
   ];

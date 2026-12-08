@@ -4,7 +4,7 @@ import { createPageUrl } from '@/utils';
 import { formatCompactGBP } from './opsDashboardHelpers';
 
 const TILES = [
-  { key: 'open', label: 'Open claims', sub: 'total value', danger: false },
+  { key: 'open', label: 'Open claims', sub: 'total value ex VAT', danger: false },
   { key: 'overdue', label: 'Overdue updates', sub: 'need action now', danger: true },
   { key: 'invoice', label: 'Ready to invoice', sub: 'ready to bill', danger: false },
   { key: 'authority', label: 'Awaiting authority', sub: 'pending auth', danger: false },
@@ -39,7 +39,7 @@ export default function AtAGlanceStrip({ stats, valueTotal }) {
               </span>
             </div>
             <div className="flex items-center justify-between mt-1.5">
-              <span className="text-xs text-muted-foreground">{isValue ? `${count} claims` : tile.sub}</span>
+              <span className="text-xs text-muted-foreground">{isValue ? `${count} claims · ex VAT` : tile.sub}</span>
               <span className="text-xs font-medium text-link opacity-0 group-hover:opacity-100 transition-opacity">
                 View →
               </span>
