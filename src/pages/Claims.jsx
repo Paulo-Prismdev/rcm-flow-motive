@@ -172,7 +172,13 @@ export default function ClaimsPage() {
   const [authorisingPartyFilter, setAuthorisingPartyFilter] = useState('');
   const [referrerFilter, setReferrerFilter] = useState('');
   const [updateStatusFilter, setUpdateStatusFilter] = useState('');
-  const [repairerAcceptanceFilter, setRepairerAcceptanceFilter] = useState('');
+  // A link from the dashboard can open the list already filtered
+  // (?acceptance=awaiting, ?allocation=awaiting).
+  const [repairerAcceptanceFilter, setRepairerAcceptanceFilter] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('allocation') === 'awaiting') return 'unallocated';
+    return p.get('acceptance') || '';
+  });
   const [repairerFilter, setRepairerFilter] = useState('');
   const [businessDivisionFilter, setBusinessDivisionFilter] = useState('');
   const [invoiceFilter, setInvoiceFilter] = useState('');
@@ -388,7 +394,8 @@ export default function ClaimsPage() {
     const matchesRepairer = !repairerFilter || c.bodyshop === repairerFilter;
     const matchesUpdateStatus = !updateStatusFilter || calculateUpdateStatus(c) === updateStatusFilter;
     let matchesRepairerAcceptance = true;
-    if (repairerAcceptanceFilter === 'awaiting') matchesRepairerAcceptance = c.bodyshop_id && !c.repairer_accepted && !isCancelledClaim(c) && getClaimOutcome(c) !== 'Total Loss' && !c.hand_over_date;
+    if (repairerAcceptanceFilter === 'unallocated') matchesRepairerAcceptance = !c.bodyshop_id && !isCancelledClaim(c) && getClaimOutcome(c) !== 'Total Loss' && !c.hand_over_date;
+    else if (repairerAcceptanceFilter === 'awaiting') matchesRepairerAcceptance = c.bodyshop_id && !c.repairer_accepted && !isCancelledClaim(c) && getClaimOutcome(c) !== 'Total Loss' && !c.hand_over_date;
     else if (repairerAcceptanceFilter === 'accepted') matchesRepairerAcceptance = c.repairer_accepted === true;
     const matchesBackorders = !hasBackorderedPartsFilter || claimIdsWithBackorders.has(c.id);
     const matchesBusinessDivision = !businessDivisionFilter || c.business_division === businessDivisionFilter;
@@ -1161,11 +1168,12 @@ export default function ClaimsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Repairer Acceptance</label>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Repairer</label>
               <select value={repairerAcceptanceFilter} onChange={e => setRepairerAcceptanceFilter(e.target.value)}
                 className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
                 <option value="">All</option>
-                <option value="awaiting">Awaiting</option>
+                <option value="unallocated">Awaiting allocation</option>
+                <option value="awaiting">Allocated, awaiting acceptance</option>
                 <option value="accepted">Accepted</option>
               </select>
             </div>
