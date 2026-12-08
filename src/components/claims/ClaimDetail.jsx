@@ -86,7 +86,7 @@ import TimeLogSection from '../shared/TimeLogSection';
 import ClaimTasksSection from '../tasks/ClaimTasksSection';
 import TasksModal from '../tasks/TasksModal';
 import EmailComposerModal from '../shared/EmailComposerModal';
-import { lookupVehicleData } from '@/functions/lookupVehicleData';
+import { lookupReg, vehicleFieldsFromDvla, describeDvla } from '@/components/shared/dvlaLookup';
 import NotesModal from '../shared/NotesModal';
 import UpdateTrackingModal from './UpdateTrackingModal';
 import UpdateOverrideModal from './UpdateOverrideModal';
@@ -1211,60 +1211,47 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     handleUpdate({ ...claim, image_urls: currentUrls.filter(url => url !== urlToRemove) });
   };
 
-  const handleFetchVehicleData = async () => {
-    if (!claim.reg) {
-      setVehicleFetchError('Please enter a registration number first');
-      return;
-    }
-    
+  // DVLA lookups for the client's vehicle and the third party's. Each can be run
+  // again at any time, and runs by itself when the registration is changed.
+  const [fetchingTp, setFetchingTp] = useState(false);
+  const [tpFetchError, setTpFetchError] = useState('');
+
+  const handleFetchVehicleData = async (base = claim) => {
     setIsFetchingVehicle(true);
     setVehicleFetchError('');
-    
     try {
-      const response = await lookupVehicleData({ registrationNumber: claim.reg });
-      // The function returns the data directly, not wrapped in success/error
-      const result = response.data || response;
-      
-      if (result.error) {
-        setVehicleFetchError(result.message || result.error || 'Failed to fetch vehicle data');
-        return;
-      }
-      
-      const updates = {
-        vehicle_make: result.make || '',
-        vehicle_model: result.model || '',
-        make_model: result.make_model || '',
-        vehicle_colour: result.colour || '',
-        vehicle_fuel_type: result.fuel_type || '',
-        vehicle_year_of_manufacture: result.year_of_manufacture || null,
-        vehicle_engine_capacity: result.engine_capacity || null,
-        vehicle_co2_emissions: result.co2_emissions || null,
-        vehicle_euro_status: result.euro_status || '',
-        vehicle_mot_status: result.mot_status || '',
-        vehicle_mot_expiry_date: result.mot_expiry_date || null,
-        vehicle_tax_status: result.tax_status || '',
-        vehicle_tax_due_date: result.tax_due_date || null,
-        vehicle_date_of_last_v5c_issued: result.date_of_last_v5c_issued || null,
-        vehicle_wheelplan: result.wheelplan || '',
-        vehicle_revenue_weight: result.revenue_weight || null,
-      };
-      
+      const { ok, result, message } = await lookupReg(base.reg);
+      if (!ok) { setVehicleFetchError(message); return; }
       // handleUpdate logs each changed field, so it isn't logged here as well.
-      const saved = await handleUpdate({ ...claim, ...updates });
-      if (saved === false) return;
-      const summary = [
-        [result.make, result.model].filter(Boolean).join(' '),
-        result.year_of_manufacture ? `(${result.year_of_manufacture})` : '',
-        [result.colour, result.fuel_type].filter(Boolean).join(' '),
-      ].filter(Boolean).join(' – ');
-      notify('Vehicle details updated from the DVLA', summary);
-    } catch (error) {
-      console.error('Failed to fetch vehicle data:', error);
-      setVehicleFetchError(error.message || 'An error occurred while fetching vehicle data');
+      const saved = await handleUpdate({ ...base, ...vehicleFieldsFromDvla(result) });
+      if (saved !== false) notify('Vehicle details updated from the DVLA', describeDvla(result));
     } finally {
       setIsFetchingVehicle(false);
     }
   };
+
+  const handleFetchTpVehicle = async (base = claim) => {
+    setFetchingTp(true);
+    setTpFetchError('');
+    try {
+      const { ok, result, message } = await lookupReg(base.tp_reg);
+      if (!ok) { setTpFetchError(message); return; }
+      const makeModel = result.make_model || [result.make, result.model].filter(Boolean).join(' ');
+      const saved = await handleUpdate({ ...base, tp_make_model: makeModel });
+      if (saved !== false) notify("Third party's vehicle found on the DVLA", describeDvla(result));
+    } finally {
+      setFetchingTp(false);
+    }
+  };
+
+  // A registration changed on the Vehicle or Third party screen is looked up straight away.
+  const saveWithRegLookup = (regKey, lookup) => async (next) => {
+    const changedReg = (next[regKey] || '') !== (claim[regKey] || '') && !!next[regKey];
+    const saved = await handleUpdate(next);
+    if (saved !== false && changedReg) lookup(next);
+    return saved;
+  };
+
 
   const handlePartCreated = (createdPart) => {
     handleUpdate({ ...claim, linked_parts_id: createdPart.id });
@@ -1455,7 +1442,20 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
         return <ClaimFieldsSection title="Repair contact (driver)" icon={User} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={driverCards(claim)} />;
 
       case 'thirdParty':
-        return <ClaimFieldsSection title="Third party details" icon={Users} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={thirdPartyCards(claim)} />;
+        return (
+          <ClaimFieldsSection
+            title="Third party details" icon={Users} claim={claim} canEdit={canEdit}
+            onUpdate={saveWithRegLookup('tp_reg', handleFetchTpVehicle)}
+            before={tpFetchError ? <p className="text-xs text-danger-fg px-1">DVLA: {tpFetchError}</p> : null}
+            cards={thirdPartyCards(claim, {
+              dvlaAction: canEdit && claim.tp_reg ? (
+                <Button size="sm" variant="outline" onClick={() => handleFetchTpVehicle()} disabled={fetchingTp} className="h-8">
+                  {fetchingTp ? 'Looking up…' : 'Look up on DVLA'}
+                </Button>
+              ) : null,
+            })}
+          />
+        );
 
       case 'tpInsurance':
         return <ClaimFieldsSection title="Third party insurance" icon={Shield} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={tpInsuranceCards(claim)} after={isInternalUser && claim.tp_insurer ? <InsurerContactCard name={claim.tp_insurer} title={claim.authorised_by === 'Third Party Insurer' ? 'Authorising insurer' : 'Insurer contact'} canEdit={canEdit} /> : null} />;
@@ -1463,12 +1463,13 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
       case 'vehicle':
         return (
           <ClaimFieldsSection
-            title="Vehicle" icon={Car} claim={claim} onUpdate={handleUpdate} canEdit={canEdit}
-            before={vehicleFetchError ? <p className="text-xs text-danger-fg px-1">{vehicleFetchError}</p> : null}
+            title="Vehicle" icon={Car} claim={claim} canEdit={canEdit}
+            onUpdate={saveWithRegLookup('reg', handleFetchVehicleData)}
+            before={vehicleFetchError ? <p className="text-xs text-danger-fg px-1">DVLA: {vehicleFetchError}</p> : null}
             cards={vehicleCards(claim, {
-              dvlaAction: claim.reg ? (
-                <Button size="sm" variant="outline" onClick={handleFetchVehicleData} disabled={isFetchingVehicle} className="h-8">
-                  {isFetchingVehicle ? 'Fetching…' : 'Fetch from DVLA'}
+              dvlaAction: canEdit && claim.reg ? (
+                <Button size="sm" variant="outline" onClick={() => handleFetchVehicleData()} disabled={isFetchingVehicle} className="h-8">
+                  {isFetchingVehicle ? 'Looking up…' : 'Look up on DVLA'}
                 </Button>
               ) : null,
             })}

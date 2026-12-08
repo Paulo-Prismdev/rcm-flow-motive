@@ -252,7 +252,7 @@ export const driverCards = (claim) => {
   ];
 };
 
-export const thirdPartyCards = () => [
+export const thirdPartyCards = (claim, { dvlaAction } = {}) => [
   {
     title: 'Person',
     fields: [
@@ -265,8 +265,9 @@ export const thirdPartyCards = () => [
   },
   {
     title: 'Their vehicle',
+    action: dvlaAction,
     fields: [
-      { key: 'tp_reg', label: 'Registration', upper: true },
+      { key: 'tp_reg', label: 'Registration', upper: true, editHint: 'Looked up on the DVLA when saved.' },
       { key: 'tp_make_model', label: 'Make / model', optional: true },
     ],
   },
@@ -332,7 +333,9 @@ export const creditRepairCards = (claim, { CreditRepairForm }) => {
 export const vehicleCards = (claim, { dvlaAction }) => [
   {
     title: 'Vehicle',
+    action: dvlaAction,
     fields: [
+      { key: 'reg', label: 'Registration', upper: true, editHint: 'Looked up on the DVLA when saved.' },
       { key: 'vehicle_make', label: 'Make', display: (c) => c.vehicle_make || (c.make_model || '').split(' ')[0] || '' },
       { key: 'vehicle_model', label: 'Model', display: (c) => c.vehicle_model || (c.make_model || '').split(' ').slice(1).join(' ') || '' },
       { key: 'vehicle_colour', label: 'Colour' },
@@ -355,7 +358,6 @@ export const vehicleCards = (claim, { dvlaAction }) => [
     wide: true,
     collapsible: true,
     defaultOpen: false,
-    action: dvlaAction,
     fields: [
       { key: 'vehicle_engine_capacity', label: 'Engine (cc)', type: 'number', optional: true },
       { key: 'vehicle_co2_emissions', label: 'CO2 (g/km)', type: 'number', optional: true },
