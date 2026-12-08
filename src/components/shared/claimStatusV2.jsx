@@ -16,7 +16,6 @@
 // Note: secondary_status is reused from the legacy schema (it was already a single string),
 // so existing values carry over naturally as the v2 group status.
 
-export const CLAIM_STATUS_V2_ENABLED = false;
 
 // 1a. The repair journey — the stages a repair passes through, in display order.
 export const REPAIR_JOURNEY_STATUSES = [
@@ -93,90 +92,116 @@ export function nextJourneySteps(journey, outcome) {
 }
 
 // ── Internal statuses ──
-// Main internal status (secondary_status) — single-select. Determines the group
-// the job sits in on the table view.
-export const SECONDARY_STATUSES = [
-  'New',
-  'Awaiting Private Estimate',
-  'Waiting Indemnity Details',
+// Main internal status (secondary_status): what the file is waiting on next. One
+// list, in three phases. Most of it is set by the system (see claimStatusRules):
+// only the intake statuses are picked by hand. Never a journey stage or an outcome
+// (those have their own fields), and never one of the extra statuses below.
+export const INTERNAL_PHASES = [
+  {
+    id: 'intake',
+    label: 'Intake',
+    hint: 'Before the job can be placed. Picked by hand, apart from Waiting Repairer Allocation.',
+    statuses: ['New', 'Awaiting Claim Number', 'Waiting Indemnity Details', 'Awaiting Private Estimate', 'Waiting Repairer Allocation'],
+  },
+  {
+    id: 'pre_repair',
+    label: 'Before repair',
+    hint: 'Set by the system from the repairer, estimate and authority on the claim.',
+    statuses: ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'],
+  },
+  {
+    id: 'post_repair',
+    label: 'After repair',
+    hint: 'Set by the system from Financials once the vehicle is back.',
+    statuses: ['Awaiting BLD Invoice', 'Invoice Pending', 'Invoiced', 'File Complete'],
+  },
+];
+
+export const SECONDARY_STATUSES = INTERNAL_PHASES.flatMap((p) => p.statuses);
+
+// Internal statuses the system sets. A handler can still pick one, but the system
+// moves it on as the claim changes.
+export const AUTO_INTERNAL_STATUSES = [
   'Waiting Repairer Allocation',
-  'Placed With Repairer',
-  'Booked In',
-  'Awaiting Images from Client',
+  ...INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses,
+  ...INTERNAL_PHASES.find((p) => p.id === 'post_repair').statuses,
+];
+export const isAutoInternalStatus = (name) => AUTO_INTERNAL_STATUSES.includes(name);
+
+export const internalPhaseOf = (name) => INTERNAL_PHASES.find((p) => p.statuses.includes(name))?.id || null;
+
+// Extra status (tertiary_status): a side issue running alongside the main line.
+// Its own short list, never repeating the internal status, the journey or the
+// outcome. Some clear themselves (see claimStatusRules).
+export const EXTRA_STATUSES = [
   'Awaiting Recovery',
-  'Placed, Awaiting Images',
-  'Awaiting Claim Number',
-  'Awaiting Estimate',
-  'Awaiting Authority',
-  'Authorised',
-  'Awaiting Sup Authority',
+  'Awaiting Images from Client',
   'Awaiting Engineer',
   'Parts Ordered',
   'Parts Delay',
-  'In Repair',
-  'Quality Check',
-  'Completed',
-  'Awaiting BLD Invoice',
-  'Invoice Pending',
-  'Invoiced',
-  'File Complete',
+  'Awaiting Hire / Courtesy Car',
+  'Awaiting Liability',
+  'On Hold',
 ];
+export const TERTIARY_STATUSES = EXTRA_STATUSES;
 
-// Additional internal status (tertiary_status) — single-select. Extra information
-// only. Uses the same option set as the main internal status so any of them can
-// also be flagged as extra information.
-export const TERTIARY_STATUSES = [...SECONDARY_STATUSES];
-
-// One-line meaning of each internal status, used as the fallback when a status
-// carries no description of its own in Settings → Status Management.
+// One-line meaning of each status, used as the fallback when a status carries no
+// description of its own in Settings → Status Management.
 export const INTERNAL_STATUS_DESCRIPTIONS = {
   'New': 'Just received, nothing started yet.',
-  'Awaiting Private Estimate': 'Waiting on the customer’s own estimate before we can move.',
-  'Waiting Indemnity Details': 'Waiting on the customer to complete the indemnity form.',
-  'Waiting Repairer Allocation': 'An approved repairer still has to be chosen.',
-  'Placed With Repairer': 'Allocated to a repairer, booking not agreed yet.',
-  'Booked In': 'A booking date is agreed with the repairer.',
-  'Awaiting Images from Client': 'Waiting on photos from the customer before we can value the damage.',
-  'Awaiting Recovery': 'Waiting for the vehicle to be recovered.',
-  'Placed, Awaiting Images': 'Allocated to a repairer and still waiting on images.',
   'Awaiting Claim Number': 'Waiting on the insurer to issue the claim number.',
-  'Awaiting Estimate': 'Waiting on the repairer’s estimate.',
-  'Awaiting Authority': 'Estimate issued, waiting on authorisation to repair.',
-  'Authorised': 'Authorised to repair, work not started yet.',
-  'Awaiting Sup Authority': 'Supplementary work is waiting on authorisation.',
+  'Waiting Indemnity Details': 'Waiting on the customer to complete the indemnity form.',
+  'Awaiting Private Estimate': 'Waiting on the customer’s own estimate before we can move.',
+  'Waiting Repairer Allocation': 'An approved repairer still has to be chosen. Set automatically while no repairer is on the claim.',
+  'Awaiting Estimate': 'With the repairer, waiting on their estimate. Set automatically when a repairer is allocated.',
+  'Awaiting Authority': 'Estimate in, waiting on authorisation. Set automatically when the estimate is received.',
+  'Awaiting Sup Authority': 'Supplementary estimate in, waiting on its authority. Set automatically.',
+  'Authorised': 'Authorised to repair. Set automatically when the authority is received; stays while the vehicle is repaired.',
+  'Awaiting BLD Invoice': 'Vehicle back, waiting on the repairer’s invoice. Set automatically from Financials.',
+  'Invoice Pending': 'Repairer’s invoice in, our invoices still to go out. Set automatically from Financials.',
+  'Invoiced': 'All our invoices raised, waiting on payment. Set automatically from Financials.',
+  'File Complete': 'Every invoice paid and filed. Set automatically from Financials.',
+  'Awaiting Recovery': 'Waiting for the vehicle to be recovered. Clears itself when the vehicle is on site.',
+  'Awaiting Images from Client': 'Waiting on photos from the customer. Clears itself when images are added.',
   'Awaiting Engineer': 'Waiting on an engineer to inspect the vehicle.',
-  'Parts Ordered': 'Parts ordered, delivery awaited.',
-  'Parts Delay': 'Parts are delayed — the repair is held up.',
-  'In Repair': 'Actively being repaired.',
-  'Quality Check': 'Work finished and being checked before hand-over.',
-  'Completed': 'Repair finished and signed off.',
-  'Awaiting BLD Invoice': 'Waiting on the repairer’s invoice to us.',
-  'Invoice Pending': 'Invoice received and going through.',
-  'Invoiced': 'Invoiced out.',
-  'File Complete': 'Everything on the file is finished.',
+  'Parts Ordered': 'Parts ordered, delivery awaited. Clears itself when all parts are on site.',
+  'Parts Delay': 'Parts are delayed and the repair is held up. Clears itself when all parts are on site.',
+  'Awaiting Hire / Courtesy Car': 'A hire or courtesy car still has to be arranged.',
+  'Awaiting Liability': 'Waiting on liability to be agreed.',
+  'On Hold': 'Paused for a reason given in the updates.',
 };
 
 export const getInternalStatusDescription = (name) => INTERNAL_STATUS_DESCRIPTIONS[name] || '';
 
-// Internal statuses that read naturally at each journey stage, offered first in
-// the pickers so a new user is guided without being restricted — every status
-// stays available below. Matched against the configured list, so a status that
-// no longer exists is simply skipped.
+// Internal statuses offered first in the picker at each stage. Only the ones a
+// person sets matter here: the rest are set by the system.
 const INTERNAL_STATUSES_BY_STAGE = {
-  'Awaiting BID': ['New', 'Awaiting Private Estimate', 'Waiting Indemnity Details', 'Awaiting Claim Number', 'Waiting Repairer Allocation', 'Awaiting Recovery'],
-  'Booked In': ['Placed With Repairer', 'Booked In', 'Awaiting Images from Client', 'Placed, Awaiting Images', 'Awaiting Claim Number'],
-  'On-Site': ['In Repair', 'Awaiting Estimate', 'Awaiting Authority', 'Authorised', 'Awaiting Sup Authority', 'Awaiting Engineer', 'Parts Ordered', 'Parts Delay'],
-  'Awaiting Parts': ['Parts Ordered', 'Parts Delay', 'Awaiting Authority', 'Awaiting Sup Authority', 'Awaiting Engineer'],
-  'Repairs Complete': ['Quality Check', 'Completed', 'Awaiting BLD Invoice'],
-  'Returned to Customer': ['Awaiting BLD Invoice', 'Invoice Pending', 'Invoiced', 'File Complete', 'Completed'],
-  'Rectification': ['In Repair', 'Quality Check', 'Completed', 'Awaiting Authority'],
-  'Claim Complete': ['File Complete', 'Invoiced'],
-  'Total Loss': ['Awaiting Authority', 'Waiting Repairer Allocation', 'Invoice Pending', 'Awaiting BLD Invoice'],
-  'Salvage Collected': ['Awaiting BLD Invoice', 'Invoice Pending', 'Invoiced', 'File Complete'],
+  '': ['New', 'Awaiting Claim Number', 'Waiting Indemnity Details', 'Awaiting Private Estimate', 'Waiting Repairer Allocation'],
+  'Awaiting BID': ['New', 'Awaiting Claim Number', 'Waiting Indemnity Details', 'Awaiting Private Estimate', 'Waiting Repairer Allocation', 'Awaiting Estimate'],
+  'Booked In': ['Awaiting Estimate', 'Awaiting Authority', 'Authorised'],
+  'On-Site': ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'],
+  'Awaiting Parts': ['Authorised', 'Awaiting Sup Authority'],
+  'Repairs Complete': ['Authorised', 'Awaiting Sup Authority'],
+  'Total Loss': ['Awaiting Authority', 'Authorised'],
 };
 
 /** Internal statuses worth offering first at this journey stage. */
-export const suggestedInternalStatuses = (journey) => INTERNAL_STATUSES_BY_STAGE[journey] || [];
+export const suggestedInternalStatuses = (journey) => INTERNAL_STATUSES_BY_STAGE[journey || ''] || [];
+
+/** Old values that used to sit in the internal or extra status, and where each belongs now. */
+export const RETIRED_STATUS_VALUES = {
+  // Journey stages: the journey says this.
+  'On Site': 'journey', 'In Repair': 'journey', 'In Progress': 'journey', 'Booked In': 'journey',
+  'Awaiting BID': 'journey', 'Awaiting Parts': 'journey', 'Repairs Complete': 'journey',
+  'Quality Check': 'journey', 'Completed': 'journey', 'Placed With Repairer': 'journey',
+  // Outcomes: the outcome says this.
+  'Total Loss': 'outcome', 'Potential Total Loss': 'outcome', 'Cancelled': 'outcome', 'Closed': 'outcome',
+  // Invoicing: Financials says this.
+  'Awaiting Invoice for Credit Repair': 'financials',
+  // Side issues: the extra status.
+  'Placed, Awaiting Images': 'extra:Awaiting Images from Client',
+  'Awaiting RCM to arrange Hire': 'extra:Awaiting Hire / Courtesy Car',
+};
 
 // ── Legacy journey values ──
 // The three outcomes used to be journey values. They are migration relics now:
