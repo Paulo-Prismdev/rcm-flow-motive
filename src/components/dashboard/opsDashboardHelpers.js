@@ -1,6 +1,7 @@
 import { computeUpdateStatusFlag, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
 import { isExceptionJourney } from '@/components/shared/claimStatusV2';
-import { getClaimOutcome, isExceptionOutcome, isClaimClosed } from '@/components/shared/claimOutcome';
+import { getClaimOutcome, isExceptionOutcome, isCancelledClaim } from '@/components/shared/claimOutcome';
+import { deriveInvoiceStatus, computeInvoiceSummary, claimInvoiceContext } from '@/components/shared/invoiceChecklist';
 
 export const PIPELINE_STAGES = [
   { key: 'new', label: 'New', color: '#3b82f6' },
@@ -37,11 +38,48 @@ export function getClaimValue(claim) {
   return 0;
 }
 
+// Open until it is fully paid: a claim stops counting once it is cancelled, its
+// internal status is File Complete, or Financials shows every invoice paid. A claim
+// closed at Claim Complete with no invoices to raise at all is finished too.
 export function isOpenClaim(claim) {
   if (claim.archived || claim.draft) return false;
+  if (isCancelledClaim(claim)) return false;
+  if (claim.secondary_status === 'File Complete') return false;
+  const invoice = safeInvoiceStatus(claim);
+  if (invoice === 'Invoice Paid') return false;
   const journey = claim.journey_status || claim.job_status;
-  if (isClaimClosed(claim)) return false;
+  if (journey === 'Claim Complete' && invoice === 'Not Applicable') return false;
   return true;
+}
+
+// The invoice status worked out from Financials (never the stored copy, which can lag).
+export function safeInvoiceStatus(claim) {
+  try {
+    return deriveInvoiceStatus(claim) || claim.invoice_status || 'Not Ready for Invoicing';
+  } catch {
+    return claim.invoice_status || 'Not Ready for Invoicing';
+  }
+}
+
+// Our own invoices on a claim, ex VAT, from Financials:
+//   toInvoice  invoices we raise that have not been sent yet (and can be worked out)
+//   owed       invoices we have sent that are not yet paid
+export function claimInvoiceMoney(claim) {
+  const out = { toInvoice: 0, owed: 0 };
+  try {
+    const { rows } = computeInvoiceSummary(claim, claimInvoiceContext(claim));
+    rows.forEach(({ item, state }) => {
+      if (item.direction !== 'out' || item.kind === 'document' || state.notApplicable || state.paid) return;
+      const ex = Number(state.ex) || 0;
+      if (state.date) out.owed += ex;
+      else if (!state.awaiting) out.toInvoice += ex;
+    });
+  } catch {
+    // A claim whose Financials cannot be read adds nothing.
+  }
+  out.toInvoice = Math.round(out.toInvoice * 100) / 100;
+  out.owed = Math.round(out.owed * 100) / 100;
+  return out;
 }
 
 export function isOverdueClaim(claim) {
