@@ -137,9 +137,11 @@ export function applyStatusRules(prev = {}, next = {}) {
   const journey = val(next.journey_status);
   const stages = journeyStatusNamesForOutcome(outcome);
   const rank = outcome === TOTAL_LOSS_OUTCOME ? TOTAL_LOSS_RANK : REPAIR_RANK;
-  if (!userSet.journey) {
+  // A value that is not a stage of this journey is always put right, even if it
+  // came in with the save (an import, an old form): the pickers only offer stages.
+  const offJourney = journey && !stages.includes(journey);
+  if (offJourney || !userSet.journey) {
     const target = journeyFromDates(next);
-    const offJourney = journey && !stages.includes(journey);
     const datesMoved = anyChanged(prev, next, JOURNEY_DATES);
     const settled = ['Rectification', 'Claim Complete'].includes(journey);
     if (!journey || offJourney) {

@@ -17,7 +17,7 @@ const CLAIM_FIELDS = [
   { key: 'client_postcode', label: 'Client Postcode' },
   { key: 'make_model', label: 'Vehicle Make/Model' },
   { key: 'vehicle_colour', label: 'Vehicle Colour' },
-  { key: 'job_status', label: 'Job Status' },
+  { key: 'journey_status', label: 'Journey Status' },
   { key: 'claim_type', label: 'Claim Type' },
   { key: 'date_received', label: 'Date Received' },
   { key: 'loss_date', label: 'Date of Loss' },
@@ -402,7 +402,7 @@ Only map columns that clearly correspond to a field. Be conservative - if unsure
                       {mapped.make_model && <span className="font-medium text-foreground">{mapped.make_model}</span>}
                       {mapped.client_name && <span>· {mapped.client_name}</span>}
                       {mapped.referrer && <span>· {mapped.referrer}</span>}
-                      {mapped.job_status && <span>· {mapped.job_status}</span>}
+                      {mapped.journey_status && <span>· {mapped.journey_status}</span>}
                       {mapped.claim_type && <span>· {mapped.claim_type}</span>}
                       {mapped.insurer && <span>· {mapped.insurer}</span>}
                     </div>
