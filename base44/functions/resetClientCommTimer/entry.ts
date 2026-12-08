@@ -52,8 +52,16 @@ export default async function(req: Request): Promise<Response> {
       const now = Date.now();
       for (const claim of claims) {
         try {
+          // Client updates end once the vehicle has left: handed back, or for a
+          // write-off the salvage collected / retained by the client. A claim at
+          // Claim Complete is finished too.
+          const journey = claim.journey_status || claim.job_status;
+          const vehicleGone = (!!claim.hand_over_date && journey !== 'Rectification')
+            || (claim.outcome === 'Total Loss' && !!claim.salvage_collected_date);
           const isClosed =
             isCancelledClaim(claim) ||
+            journey === 'Claim Complete' ||
+            vehicleGone ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
           if (isClosed) {
             if (claim.client_comm_status_flag !== 'Gray') {
