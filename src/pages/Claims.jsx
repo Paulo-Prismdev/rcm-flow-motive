@@ -24,6 +24,8 @@ import { claimInvoiceSummary, deriveInvoiceStatus } from '@/components/shared/in
 import { claimInvoicesChased } from '@/components/shared/invoicingQueue';
 import { hireFlagged } from '@/components/shared/hireCharge';
 import InvoiceStatusReviewBanner from '../components/claims/InvoiceStatusReviewBanner';
+import ClaimDateFilter from '../components/claims/ClaimDateFilter';
+import { matchesClaimDate } from '@/components/shared/claimDateFields';
 import PullToRefresh from '../components/shared/PullToRefresh';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
@@ -193,8 +195,10 @@ export default function ClaimsPage() {
   const [repairerFilter, setRepairerFilter] = useState('');
   const [businessDivisionFilter, setBusinessDivisionFilter] = useState('');
   const [invoiceFilter, setInvoiceFilter] = useState('');
-  const [dateReceivedFrom, setDateReceivedFrom] = useState('');
-  const [dateReceivedTo, setDateReceivedTo] = useState('');
+  // One date filter for the whole list: which date on the claim, and the range.
+  const [dateField, setDateField] = useState('date_received');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -397,11 +401,11 @@ export default function ClaimsPage() {
     setInsurerFilter(''); setAuthorisingPartyFilter(''); setReferrerFilter(''); setRepairerFilter('');
     setUpdateStatusFilter(''); setRepairerAcceptanceFilter(''); setHasBackorderedPartsFilter(false);
     setBusinessDivisionFilter(''); setOverdueOnly(false);
-    setDateReceivedFrom(''); setDateReceivedTo('');
+    setDateFrom(''); setDateTo(''); setDateField('date_received');
     setInvoiceFilter(''); setPrivateOnly(false);
   };
 
-  const activeFiltersCount = [(statusFilter?.length || 0) > 0, claimTypeFilter, insurerFilter, authorisingPartyFilter, referrerFilter, repairerFilter, businessDivisionFilter, updateStatusFilter, repairerAcceptanceFilter, hasBackorderedPartsFilter, overdueOnly, privateOnly, dateReceivedFrom, dateReceivedTo, invoiceFilter].filter(Boolean).length;
+  const activeFiltersCount = [(statusFilter?.length || 0) > 0, claimTypeFilter, insurerFilter, authorisingPartyFilter, referrerFilter, repairerFilter, businessDivisionFilter, updateStatusFilter, repairerAcceptanceFilter, hasBackorderedPartsFilter, overdueOnly, privateOnly, dateFrom, dateTo, invoiceFilter].filter(Boolean).length;
 
   const allClaims = showArchived ? claims : claims.filter(c => !c.archived);
   const isPrivateJob = (c) => c.claim_type === 'Paying Privately' || c.claim_type === '3rd Party Paying Privately';
@@ -440,9 +444,8 @@ export default function ClaimsPage() {
       else matchesInvoice = s.outstanding > 0 && claimInvoicesChased(c, s);
     }
     const matchesOverdue = !overdueOnly || calculateUpdateStatus(c) === 'Red' || computeClientCommStatusFlag(c) === 'Red';
-    const dr = c.date_received;
-    const matchesDateReceived = (!dateReceivedFrom || (dr && dr >= dateReceivedFrom)) && (!dateReceivedTo || (dr && dr <= dateReceivedTo));
-    return matchesSearch && matchesStatus && matchesClaimType && matchesInsurer && matchesAuthorisingParty && matchesReferrer && matchesRepairer && matchesUpdateStatus && matchesRepairerAcceptance && matchesBackorders && matchesBusinessDivision && matchesInvoice && matchesOverdue && matchesDateReceived;
+    const matchesDate = matchesClaimDate(c, dateField, dateFrom, dateTo);
+    return matchesSearch && matchesStatus && matchesClaimType && matchesInsurer && matchesAuthorisingParty && matchesReferrer && matchesRepairer && matchesUpdateStatus && matchesRepairerAcceptance && matchesBackorders && matchesBusinessDivision && matchesInvoice && matchesOverdue && matchesDate;
   }).sort((a, b) => {
     if (sortBy === 'created_asc') return new Date(a.created_date) - new Date(b.created_date);
     if (sortBy === 'created_desc') return new Date(b.created_date) - new Date(a.created_date);
@@ -1186,16 +1189,14 @@ export default function ClaimsPage() {
                 <option value="we_owe">We owe</option>
               </select>
             </div>
-            <div className="sm:col-span-2 lg:col-span-2">
-              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Date Received</label>
-              <div className="flex items-center gap-1.5">
-                <input type="date" value={dateReceivedFrom} onChange={e => setDateReceivedFrom(e.target.value)}
-                  className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none" />
-                <span className="text-xs text-muted-foreground">to</span>
-                <input type="date" value={dateReceivedTo} onChange={e => setDateReceivedTo(e.target.value)}
-                  className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none" />
-              </div>
-            </div>
+            <ClaimDateFilter
+              field={dateField}
+              onFieldChange={setDateField}
+              from={dateFrom}
+              onFromChange={setDateFrom}
+              to={dateTo}
+              onToChange={setDateTo}
+            />
           </div>
         </div>
       )}
