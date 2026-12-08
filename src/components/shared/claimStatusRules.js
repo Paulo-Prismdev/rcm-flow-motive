@@ -29,8 +29,8 @@ const REPAIR_RANK = {
 };
 const TOTAL_LOSS_RANK = { 'Total Loss': 0, 'Salvage Collected': 1, 'Claim Complete': 2 };
 const JOURNEY_DATES = ['booking_in_date', 'on_site_date', 'completion_date', 'hand_over_date', 'salvage_collected_date', 'rectification_hand_over_date'];
-const PRE_REPAIR_FIELDS = ['bodyshop_id', 'estimate_completed', 'authority_received', 'final_authority_received', 'supplementary_estimate_completed', 'supplementary_authority_received'];
-const PRE_RANK = { 'Awaiting Estimate': 1, 'Awaiting Authority': 2, 'Authorised': 3, 'Awaiting Sup Authority': 4 };
+const PRE_REPAIR_FIELDS = ['bodyshop_id', 'estimate_completed', 'authority_received', 'final_authority_received', 'supplementary_estimate_completed', 'supplementary_authority_received', 'on_site_date'];
+const PRE_RANK = { 'Awaiting Estimate': 1, 'Awaiting Authority': 2, 'Authorised': 3, 'Awaiting Sup Authority': 4, 'In Repair': 5 };
 const POST_RANK = { 'Awaiting BLD Invoice': 0, 'Invoice Pending': 1, 'Invoiced': 2, 'File Complete': 3 };
 const INTAKE = INTERNAL_PHASES.find((p) => p.id === 'intake').statuses;
 const PRE = INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses;

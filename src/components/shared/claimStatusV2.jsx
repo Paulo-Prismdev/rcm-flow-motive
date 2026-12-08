@@ -91,7 +91,7 @@ export function nextJourneySteps(journey, outcome) {
 
 // ── Internal statuses ──
 // Main internal status (secondary_status): what the file is waiting on next. One
-// list, in three phases. Most of it is set by the system (see claimStatusRules):
+// list, in four phases. Most of it is set by the system (see claimStatusRules):
 // only the intake statuses are picked by hand. Never a journey stage or an outcome
 // (those have their own fields), and never one of the extra statuses below.
 export const INTERNAL_PHASES = [
@@ -108,6 +108,12 @@ export const INTERNAL_PHASES = [
     statuses: ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'],
   },
   {
+    id: 'repair',
+    label: 'In repair',
+    hint: 'Set by the system once the vehicle is on site with the authority in, until it goes back.',
+    statuses: ['In Repair'],
+  },
+  {
     id: 'post_repair',
     label: 'After repair',
     hint: 'Set by the system from Financials once the vehicle is back.',
@@ -122,6 +128,7 @@ export const SECONDARY_STATUSES = INTERNAL_PHASES.flatMap((p) => p.statuses);
 export const AUTO_INTERNAL_STATUSES = [
   'Waiting Repairer Allocation',
   ...INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses,
+  'In Repair',
   ...INTERNAL_PHASES.find((p) => p.id === 'post_repair').statuses,
 ];
 export const isAutoInternalStatus = (name) => AUTO_INTERNAL_STATUSES.includes(name);
@@ -154,7 +161,8 @@ export const INTERNAL_STATUS_DESCRIPTIONS = {
   'Awaiting Estimate': 'With the repairer, waiting on their estimate. Set automatically when a repairer is allocated.',
   'Awaiting Authority': 'Estimate in, waiting on authorisation. Set automatically when the estimate is received.',
   'Awaiting Sup Authority': 'Supplementary estimate in, waiting on its authority. Set automatically.',
-  'Authorised': 'Authorised to repair. Set automatically when the authority is received; stays while the vehicle is repaired.',
+  'Authorised': 'Authorised to repair, vehicle not on site yet. Set automatically when the authority is received.',
+  'In Repair': 'Authorised and on site: the repair is under way. Set automatically from the on-site date and authority; moves to Awaiting Sup Authority if a supplementary estimate comes in.',
   'Awaiting BLD Invoice': 'Vehicle back, waiting on the repairer’s invoice. Set automatically from Financials.',
   'Invoice Pending': 'Repairer’s invoice in, our invoices still to go out. Set automatically from Financials.',
   'Invoiced': 'All our invoices raised, waiting on payment. Set automatically from Financials.',
@@ -177,9 +185,9 @@ const INTERNAL_STATUSES_BY_STAGE = {
   '': ['New', 'Awaiting Claim Number', 'Waiting Indemnity Details', 'Awaiting Private Estimate', 'Waiting Repairer Allocation'],
   'Awaiting BID': ['New', 'Awaiting Claim Number', 'Waiting Indemnity Details', 'Awaiting Private Estimate', 'Waiting Repairer Allocation', 'Awaiting Estimate'],
   'Booked In': ['Awaiting Estimate', 'Awaiting Authority', 'Authorised'],
-  'On-Site': ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'],
-  'Awaiting Parts': ['Authorised', 'Awaiting Sup Authority'],
-  'Repairs Complete': ['Authorised', 'Awaiting Sup Authority'],
+  'On-Site': ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'In Repair'],
+  'Awaiting Parts': ['In Repair', 'Awaiting Sup Authority'],
+  'Repairs Complete': ['In Repair', 'Awaiting Sup Authority'],
   'Total Loss': ['Awaiting Authority', 'Authorised'],
 };
 
@@ -189,7 +197,7 @@ export const suggestedInternalStatuses = (journey) => INTERNAL_STATUSES_BY_STAGE
 /** Old values that used to sit in the internal or extra status, and where each belongs now. */
 export const RETIRED_STATUS_VALUES = {
   // Journey stages: the journey says this.
-  'On Site': 'journey', 'In Repair': 'journey', 'In Progress': 'journey', 'Booked In': 'journey',
+  'On Site': 'journey', 'In Progress': 'journey', 'Booked In': 'journey',
   'Awaiting BID': 'journey', 'Awaiting Parts': 'journey', 'Repairs Complete': 'journey',
   'Quality Check': 'journey', 'Completed': 'journey', 'Placed With Repairer': 'journey',
   // Outcomes: the outcome says this.
