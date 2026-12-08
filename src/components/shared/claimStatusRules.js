@@ -108,7 +108,6 @@ export function applyStatusRules(prev = {}, next = {}) {
     next = { ...next, [field]: target || null };
     changes.push({ field, from, to: target, reason });
   };
-  const explicit = (field) => changed(prev, next, field) && !(field in patch);
   const userSet = {
     journey: changed(prev, next, 'journey_status'),
     secondary: changed(prev, next, 'secondary_status'),
@@ -201,7 +200,7 @@ export function applyStatusRules(prev = {}, next = {}) {
     }
   }
 
-  return { patch, changes, explicit };
+  return { patch, changes };
 }
 
 /** True when the system would suggest closing the claim: everything paid, vehicle back. */
