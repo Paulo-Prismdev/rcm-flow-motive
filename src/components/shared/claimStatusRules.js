@@ -156,12 +156,14 @@ export function applyStatusRules(prev = {}, next = {}) {
 
   // ── Internal status ──
   // An extra status typed into the internal status (Awaiting Recovery, Awaiting
-  // Liability…) moves across to the extra status, where it belongs.
+  // Liability…) moves across to the extra status, where it belongs; an internal
+  // status that had been typed into the extra status swaps the other way.
   const typed = val(next.secondary_status);
   if (typed && isCurrentExtra(typed)) {
     const currentExtra = val(next.tertiary_status);
+    const swap = isCurrentInternal(currentExtra) ? currentExtra : '';
     if (!currentExtra || !isCurrentExtra(currentExtra)) set('tertiary_status', typed, 'Moved from the internal status');
-    set('secondary_status', '', `${typed} is an extra status`);
+    set('secondary_status', swap, swap ? 'Swapped with the extra status' : `${typed} is an extra status`);
   }
   const secondary = val(next.secondary_status);
   const unknown = secondary && !isCurrentInternal(secondary);
