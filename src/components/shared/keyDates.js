@@ -68,7 +68,7 @@ export function keyDateDefs(claim) {
   if (totalLoss) {
     add(vehicleCard, 'total_loss_marked_date', 'Total loss confirmed', true);
     defs.push({ card: vehicleCard, key: 'salvage_disposition', label: 'Salvage', required: req, canNA: false, kind: 'salvage' });
-    add(vehicleCard, 'salvage_collected_date', clientRetainedSalvage(c) ? 'Retained by client' : 'Salvage collected', true, { canNA: false });
+    add(vehicleCard, 'salvage_collected_date', clientRetainedSalvage(c) ? 'Date retained by client' : 'Salvage collected', true, { canNA: false });
   } else {
     add(vehicleCard, 'ecd', 'Est. completion (ECD)', false, { canNA: false });
     add(vehicleCard, 'completion_date', 'Repair completed', true);
