@@ -147,7 +147,7 @@ export default function UpdateTrackingModal({ claim, isOpen, onClose, onSetOverr
             </DialogTitle>
           </DialogHeader>
           <div className="p-6 text-center text-muted-foreground">
-            <p>Tracking is not available for closed claims.</p>
+            <p>48-hour tracking has stopped on this claim — it is invoiced, cancelled, complete or confirmed a total loss.</p>
           </div>
         </DialogContent>
       </Dialog>

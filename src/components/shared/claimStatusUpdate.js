@@ -45,10 +45,11 @@ export function isClosedJourney(journey) {
   return CLOSED_STATUSES.includes(journey) || EXCEPTION_JOURNEY_STATUSES.includes(journey);
 }
 
-// 48-hour update tracking is only "closed" once the claim has been invoiced
-// (invoice_status 'Invoiced' or 'Invoice Paid') or cancelled. Total Loss and
-// Completed/Returned repairs are NOT closed — they still require update
-// tracking until invoiced.
+// 48-hour update tracking (case and client) stops once the claim is invoiced,
+// cancelled, at Claim Complete, or confirmed a total loss: a write-off is only
+// waiting on its salvage to be collected and its paperwork, so neither the
+// client nor the repairer needs to keep updating us. A repaired vehicle that is
+// back with the customer is still tracked until invoiced.
 export function isUpdateTrackingClosed(claim) {
   if (!claim) return false;
   if (isCancelledClaim(claim)) return true;
@@ -56,6 +57,17 @@ export function isUpdateTrackingClosed(claim) {
   // back after rectification work (rectification_hand_over_date set).
   if ((claim.journey_status === 'Rectification' || claim.job_status === 'Rectification') && claim.rectification_hand_over_date) return true;
   // A claim closed at Claim Complete (which needs every key date in) is finished.
+  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
+  if (getClaimOutcome(claim) === 'Total Loss') return true;
+  return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
+}
+
+// Is the claim actually finished (cancelled, invoiced or at Claim Complete)?
+// Narrower than isUpdateTrackingClosed: a confirmed total loss stops the timers
+// but is not finished.
+export function isClaimFinished(claim) {
+  if (!claim) return false;
+  if (isCancelledClaim(claim)) return true;
   if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
@@ -121,9 +133,8 @@ export function computeClientCommStatusFlag(claim) {
   // A claim back in for rectification keeps its original hand-over date, so that
   // date no longer counts until the rectification hand-over (handled above).
   if (claim.hand_over_date && !isInRectification(claim)) return 'Complete';
-  // A write-off's equivalent of the hand-back: the salvage collected by the agent
-  // or retained by the client.
-  if (getClaimOutcome(claim) === 'Total Loss' && claim.salvage_collected_date) return 'Complete';
+  // Once confirmed a total loss the client no longer needs updating every 48 hours.
+  if (getClaimOutcome(claim) === 'Total Loss') return 'Complete';
 
   if (isUpdateTrackingClosed(claim)) return 'Gray';
 

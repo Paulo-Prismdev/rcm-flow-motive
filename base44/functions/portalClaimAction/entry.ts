@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { isCancelledClaim } from '../../shared/claimOutcome.ts';
+import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { clip } from '../../shared/publicLinks.ts';
 import { claimForPortal, currentUser, ownsClaim, portalScope } from '../../shared/portalAccess.ts';
 
@@ -124,7 +124,7 @@ Deno.serve(async (req) => {
         });
         // An incoming update means the claim is no longer waiting on an update, as with
         // the repairer update form: push the 48-hour timer on.
-        const closed = isCancelledClaim(claim) || ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
+        const closed = isCancelledClaim(claim) || isTotalLossClaim(claim) || (claim.journey_status || claim.job_status) === 'Claim Complete' || ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
         const now = new Date();
         await base44.asServiceRole.entities.Claim.update(claim.id, {
           last_updated_at: now.toISOString(),

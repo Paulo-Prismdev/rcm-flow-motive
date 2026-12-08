@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
-import { isCancelledClaim } from '../../shared/claimOutcome.ts';
+import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
 
 // An outgoing client communication also counts as a case update, so it moves the
@@ -60,6 +60,7 @@ export default async function(req: Request): Promise<Response> {
             || (claim.outcome === 'Total Loss' && !!claim.salvage_collected_date);
           const isClosed =
             isCancelledClaim(claim) ||
+            isTotalLossClaim(claim) ||
             journey === 'Claim Complete' ||
             vehicleGone ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
@@ -171,7 +172,8 @@ export default async function(req: Request): Promise<Response> {
           );
           if (!latest[0]) continue;
           const isClosed =
-            isCancelledClaim(claim) ||
+            isCancelledClaim(claim) || isTotalLossClaim(claim) ||
+            (claim.journey_status || claim.job_status) === 'Claim Complete' ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
           const now = new Date(latest[0].created_date);
           const nextDue = new Date(now.getTime() + 48 * 60 * 60 * 1000);
@@ -211,7 +213,8 @@ export default async function(req: Request): Promise<Response> {
     }
 
     const isClosed =
-      isCancelledClaim(claim) ||
+      isCancelledClaim(claim) || isTotalLossClaim(claim) ||
+      (claim.journey_status || claim.job_status) === 'Claim Complete' ||
       ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 
     // Use the triggering update's created_date, else fetch the latest

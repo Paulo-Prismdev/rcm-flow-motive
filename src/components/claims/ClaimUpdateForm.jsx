@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import StatusChangeFields from "@/components/shared/StatusChangeFields";
 import { CANCELLED_OUTCOME, getClaimOutcome } from "@/components/shared/claimOutcome";
-import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
+import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, isClaimFinished, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
 import { completesClaim, completionBlockers, describeBlockers } from "@/components/shared/keyDates";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
@@ -256,7 +256,7 @@ export default function ClaimUpdateForm({
     // completion here — those still require invoicing, so a status change to
     // "Returned to Customer" should go through without the block.
     if (newUpdate.update_type === 'Status Change' && newUpdate.new_journey &&
-        isUpdateTrackingClosed({ ...claim, journey_status: newUpdate.new_journey, job_status: newUpdate.new_journey, outcome: newUpdate.new_outcome || claim?.outcome, invoice_status: claim?.invoice_status })) {
+        isClaimFinished({ ...claim, journey_status: newUpdate.new_journey, job_status: newUpdate.new_journey, outcome: newUpdate.new_outcome || claim?.outcome, invoice_status: claim?.invoice_status })) {
       try {
         const existing = await base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500);
         if (existing.some(u => u.starred && !u.parent_update_id)) {

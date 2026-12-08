@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { isCancelledClaim } from '../../shared/claimOutcome.ts';
+import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { LINK_MESSAGES, appPublicUrl, clip, verifyClaimLink } from '../../shared/publicLinks.ts';
 import { STAFF_ALERTS_EMAIL, buildBrandedHtml, deliverEmail } from '../../shared/brandedEmail.ts';
 
@@ -98,7 +98,8 @@ Deno.serve(async (req) => {
     // ── Reset the general 48-hour case update timer ──
     // An Incoming update means the case is no longer overdue for an update,
     // so push the next-due time 48h forward and flag Green (or Gray if closed).
-    const closed = isCancelledClaim(claim) ||
+    const closed = isCancelledClaim(claim) || isTotalLossClaim(claim) ||
+      (claim.journey_status || claim.job_status) === 'Claim Complete' ||
       ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
     const now = new Date();
     await base44.asServiceRole.entities.Claim.update(claimId, {
