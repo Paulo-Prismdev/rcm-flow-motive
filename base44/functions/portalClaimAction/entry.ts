@@ -90,6 +90,10 @@ Deno.serve(async (req) => {
           bodyshop_email: null,
           bs_instructed: null,
           latest_update: `Job rejected by ${bodyshopName}. Reason: ${reason}`,
+          // With no repairer the claim waits for one to be allocated (the same
+          // status rule the app applies when a repairer is removed).
+          ...(!claim.on_site_date && ['Awaiting Estimate', 'Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'].includes(claim.secondary_status)
+            && { secondary_status: 'Waiting Repairer Allocation' }),
         });
         await base44.asServiceRole.entities.ClaimUpdate.create({
           claim_id: claim.id,
