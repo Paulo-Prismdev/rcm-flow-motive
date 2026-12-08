@@ -291,8 +291,14 @@ export function cleanupStatusChanges(claim) {
   }
   // Worth a look by hand: an after-repair status with no hand-over date.
   const after = { ...base, ...result.patch };
-  const flag = internalPhaseOf(val(after.secondary_status)) === 'post_repair' && !isReleased(after)
-    ? `Internal status is "${after.secondary_status}" but there is no ${getClaimOutcome(after) === TOTAL_LOSS_OUTCOME ? 'salvage collected' : 'hand-over'} date`
+  const missingDate = getClaimOutcome(after) === TOTAL_LOSS_OUTCOME ? 'salvage collected' : 'hand-over';
+  const journeyNow = val(after.journey_status);
+  const flag = !isReleased(after) && getClaimOutcome(after) !== CANCELLED_OUTCOME
+    ? (internalPhaseOf(val(after.secondary_status)) === 'post_repair'
+      ? `Internal status is "${after.secondary_status}" but there is no ${missingDate} date`
+      : ['Claim Complete', 'Returned to Customer'].includes(journeyNow)
+        ? `Journey is "${journeyNow}" but there is no ${missingDate} date`
+        : null)
     : null;
   return { ...result, flag };
 }
