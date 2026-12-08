@@ -44,6 +44,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { keyDateDefs, isKeyDateNA } from '@/components/shared/keyDates';
 
 // Fields considered required per section
 const SECTION_REQUIRED_FIELDS = {
@@ -383,13 +384,12 @@ export default function ReferrerClaimDetail({ claim, onClose, initialSection }) 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
               <DetailRow label="Date Received" value={claim.date_received} isDate missing={m('date_received')} />
               <DetailRow label="Loss Date" value={claim.loss_date} isDate />
-              <DetailRow label="Estimate Completed" value={claim.estimate_completed} isDate />
-              <DetailRow label="Authority Received" value={claim.authority_received} isDate />
-              <DetailRow label="Bodyshop Instructed" value={claim.bs_instructed} isDate />
-              <DetailRow label="Booking In Date" value={claim.booking_in_date} isDate />
-              <DetailRow label="On-Site Date" value={claim.on_site_date} isDate />
-              <DetailRow label="Est. Completion (ECD)" value={claim.ecd} isDate />
-              <DetailRow label="Completion Date" value={claim.completion_date} isDate />
+              {/* The dates this kind of claim has (a write-off shows its salvage, not a hand-back). */}
+              {keyDateDefs(claim)
+                .filter((d) => !d.kind && d.key !== 'date_received' && (claim[d.key] || isKeyDateNA(claim, d.key) || ['estimate_completed', 'on_site_date', 'completion_date', 'hand_over_date', 'salvage_collected_date'].includes(d.key)))
+                .map((d) => (isKeyDateNA(claim, d.key) && !claim[d.key]
+                  ? <DetailRow key={d.key} label={d.label} value="N/A" />
+                  : <DetailRow key={d.key} label={d.label} value={claim[d.key]} isDate />))}
             </div>
           </div>
         );
