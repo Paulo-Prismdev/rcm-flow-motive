@@ -7,8 +7,10 @@ import AtAGlanceStrip from '@/components/dashboard/AtAGlanceStrip';
 import NeedsActionPanel from '@/components/dashboard/NeedsActionPanel';
 import PipelineOverview from '@/components/dashboard/PipelineOverview';
 import TeamActivityFeed from '@/components/dashboard/TeamActivityFeed';
+import { getGroupKey } from '@/components/shared/claimGrouping';
+import { getClaimOutcome } from '@/components/shared/claimOutcome';
 import {
-  isOpenClaim, isOverdueClaim, getClaimValue, matchesHandler,
+  isOpenClaim, isOverdueClaim, getClaimValue, claimInvoiceMoney,
 } from '@/components/dashboard/opsDashboardHelpers';
 
 const MOBILE_TABS = [
@@ -17,15 +19,16 @@ const MOBILE_TABS = [
   { key: 'activity', label: 'Activity' },
 ];
 
+// One dashboard for the whole team. Every figure is worked out from the claims
+// themselves, the same way the Repairs list and Financials work them out, and every
+// money figure is ex VAT:
+//   Open claims       not cancelled and not yet fully paid (see isOpenClaim)
+//   Value             final repair cost ex VAT, else authority, else estimate
+//   Still to invoice  our invoices not sent yet, from Financials
+//   Owed to us        our invoices sent and not yet paid, from Financials
 export default function Dashboard() {
-  const [persona, setPersona] = useState('handler');
   const [mobileTab, setMobileTab] = useState('action');
   const isMobile = useIsMobile();
-
-  const { data: currentUser } = useQuery({
-    queryKey: ['currentUser'],
-    queryFn: () => base44.auth.me(),
-  });
 
   const { data: claims = [], isLoading: claimsLoading } = useQuery({
     queryKey: ['claims'],
@@ -36,9 +39,16 @@ export default function Dashboard() {
 
   const { data: recentUpdates = [] } = useQuery({
     queryKey: ['dashRecentUpdates'],
-    queryFn: () => base44.entities.ClaimUpdate.list('-created_date', 200),
+    queryFn: () => base44.entities.ClaimUpdate.list('-created_date', 30),
     staleTime: 30000,
     refetchInterval: 30000,
+  });
+
+  // Every starred (flagged) update still open, however old, not just the latest few.
+  const { data: starredUpdates = [] } = useQuery({
+    queryKey: ['dashStarredUpdates'],
+    queryFn: () => base44.entities.ClaimUpdate.filter({ starred: true }, '-created_date', 1000),
+    staleTime: 60000,
   });
 
   const { data: users = [] } = useQuery({
@@ -47,33 +57,38 @@ export default function Dashboard() {
     staleTime: 120000,
   });
 
-  const isAdmin = currentUser?.user_type === 'internal' && ['super_admin', 'company_admin', 'admin'].includes(currentUser?.role);
+  const openClaims = useMemo(() => claims.filter(isOpenClaim), [claims]);
 
-  React.useEffect(() => {
-    if (isAdmin && persona === 'handler') setPersona('manager');
-  }, [isAdmin]);
+  // Each open claim's invoices, read from Financials once.
+  const moneyById = useMemo(() => {
+    const map = new Map();
+    openClaims.forEach((c) => map.set(c.id, claimInvoiceMoney(c)));
+    return map;
+  }, [openClaims]);
 
-  const activeClaims = useMemo(() => claims.filter(isOpenClaim), [claims]);
+  const stats = useMemo(() => {
+    const sum = (key) => openClaims.reduce((s, c) => s + (moneyById.get(c.id)?.[key] || 0), 0);
+    const countWith = (key) => openClaims.filter((c) => (moneyById.get(c.id)?.[key] || 0) > 0).length;
+    return {
+      open: openClaims.length,
+      openValue: openClaims.reduce((s, c) => s + (getClaimValue(c) || 0), 0),
+      overdue: openClaims.filter(isOverdueClaim).length,
+      authority: openClaims.filter((c) => ['Awaiting Authority', 'Awaiting Sup Authority'].includes(c.secondary_status)).length,
+      // With the repairer now: on site and not handed back (write-offs waiting to be
+      // collected are not being repaired, so they are left out).
+      inRepair: openClaims.filter((c) => getClaimOutcome(c) !== 'Total Loss'
+        && (c.secondary_status === 'In Repair' || getGroupKey(c) === 'On Site')).length,
+      toInvoice: sum('toInvoice'),
+      toInvoiceClaims: countWith('toInvoice'),
+      owed: sum('owed'),
+      owedClaims: countWith('owed'),
+    };
+  }, [openClaims, moneyById]);
 
-  const scopedClaims = useMemo(() => {
-    if (persona === 'handler' && currentUser) {
-      return activeClaims.filter((c) => matchesHandler(c, currentUser));
-    }
-    return activeClaims;
-  }, [activeClaims, persona, currentUser]);
-
-  const stats = useMemo(() => ({
-    open: scopedClaims.length,
-    overdue: scopedClaims.filter(isOverdueClaim).length,
-    invoice: scopedClaims.filter((c) => c.invoice_status === 'Ready to Invoice').length,
-    authority: scopedClaims.filter((c) => ['Awaiting Authority', 'Awaiting Sup Authority'].includes(c.secondary_status)).length,
-    onsite: scopedClaims.filter((c) => c.journey_status === 'On-Site' || (c.on_site_date && !c.hand_over_date && !c.salvage_collected_date)).length,
-  }), [scopedClaims]);
-
-  const valueTotal = useMemo(() => scopedClaims.reduce((s, c) => s + (getClaimValue(c) || 0), 0), [scopedClaims]);
-
-  const starredClaimIds = useMemo(() => new Set(recentUpdates.filter((u) => u.starred).map((u) => u.claim_id)), [recentUpdates]);
-  const activityUpdates = useMemo(() => recentUpdates.slice(0, 30), [recentUpdates]);
+  const starredClaimIds = useMemo(
+    () => new Set(starredUpdates.filter((u) => !u.parent_update_id).map((u) => u.claim_id)),
+    [starredUpdates],
+  );
 
   const claimsById = useMemo(() => {
     const map = new Map();
@@ -103,38 +118,19 @@ export default function Dashboard() {
     );
   }
 
-  // Handler / manager switch as a segmented control (same two choices as before).
-  const personaToggle = (
-    <div role="group" aria-label="Whose claims to show" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-      {[['handler', 'Handler view'], ['manager', 'Manager overview']].map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => setPersona(key)}
-          aria-pressed={persona === key}
-          className={`h-7 px-3 rounded-md text-[13px] font-medium transition-colors ${
-            persona === key ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+  const subtitle = `${stats.open} open claim${stats.open === 1 ? '' : 's'} across the team · money shown ex VAT`;
+  const needsAction = (
+    <NeedsActionPanel claims={openClaims} starredClaimIds={starredClaimIds} emptyNote="Nothing overdue or flagged — all on track" />
   );
-
-  const subtitle = persona === 'handler'
-    ? `${stats.open} open claim${stats.open === 1 ? '' : 's'} assigned to you`
-    : `${stats.open} open claim${stats.open === 1 ? '' : 's'} across the team`;
+  const pipeline = <PipelineOverview claims={openClaims} />;
+  const activity = <TeamActivityFeed updates={recentUpdates} claimsById={claimsById} usersById={usersById} />;
 
   return (
     <div className="space-y-3 lg:space-y-4">
-      {/* Search lives in the top bar (Cmd+K) and your profile in the sidebar, so the page header is just the title */}
-      <PageHeader title="Dashboard" subtitle={subtitle} actions={personaToggle} />
+      <PageHeader title="Dashboard" subtitle={subtitle} />
 
-      {/* ── At a Glance Strip ── */}
-      <AtAGlanceStrip stats={stats} valueTotal={valueTotal} />
+      <AtAGlanceStrip stats={stats} />
 
-      {/* ── Mobile tab switcher ── */}
       {isMobile && (
         <div className="flex items-center gap-0.5 bg-muted rounded-lg p-0.5" role="tablist" aria-label="Dashboard sections">
           {MOBILE_TABS.map((t) => (
@@ -153,34 +149,19 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ── Main floor ── */}
       {!isMobile ? (
         <>
           <div className="grid grid-cols-12 gap-4">
-            <div className="col-span-8">
-              <NeedsActionPanel
-                claims={scopedClaims}
-                starredClaimIds={starredClaimIds}
-                emptyNote={persona === 'handler' ? 'No claims assigned to you need action' : 'Nothing overdue — all on track'}
-              />
-            </div>
-            <div className="col-span-4">
-              <PipelineOverview claims={scopedClaims} persona={persona} />
-            </div>
+            <div className="col-span-8">{needsAction}</div>
+            <div className="col-span-4">{pipeline}</div>
           </div>
-          <TeamActivityFeed updates={activityUpdates} claimsById={claimsById} usersById={usersById} />
+          {activity}
         </>
       ) : (
         <div className="space-y-3">
-          {mobileTab === 'action' && (
-            <NeedsActionPanel
-              claims={scopedClaims}
-              starredClaimIds={starredClaimIds}
-              emptyNote={persona === 'handler' ? 'No claims assigned to you need action' : 'Nothing overdue — all on track'}
-            />
-          )}
-          {mobileTab === 'pipeline' && <PipelineOverview claims={scopedClaims} persona={persona} />}
-          {mobileTab === 'activity' && <TeamActivityFeed updates={activityUpdates} claimsById={claimsById} usersById={usersById} />}
+          {mobileTab === 'action' && needsAction}
+          {mobileTab === 'pipeline' && pipeline}
+          {mobileTab === 'activity' && activity}
         </div>
       )}
     </div>
