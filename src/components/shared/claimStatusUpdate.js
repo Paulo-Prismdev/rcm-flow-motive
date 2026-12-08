@@ -55,6 +55,8 @@ export function isUpdateTrackingClosed(claim) {
   // Rectification journey: tracking stays active until the vehicle is handed
   // back after rectification work (rectification_hand_over_date set).
   if ((claim.journey_status === 'Rectification' || claim.job_status === 'Rectification') && claim.rectification_hand_over_date) return true;
+  // A claim closed at Claim Complete (which needs every key date in) is finished.
+  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
 
@@ -119,6 +121,9 @@ export function computeClientCommStatusFlag(claim) {
   // A claim back in for rectification keeps its original hand-over date, so that
   // date no longer counts until the rectification hand-over (handled above).
   if (claim.hand_over_date && !isInRectification(claim)) return 'Complete';
+  // A write-off's equivalent of the hand-back: the salvage collected by the agent
+  // or retained by the client.
+  if (getClaimOutcome(claim) === 'Total Loss' && claim.salvage_collected_date) return 'Complete';
 
   if (isUpdateTrackingClosed(claim)) return 'Gray';
 
