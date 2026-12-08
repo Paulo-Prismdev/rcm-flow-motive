@@ -68,7 +68,11 @@ export function journeyFromDates(c) {
 export function preRepairStatus(c) {
   const authorised = !!(c.authority_received || c.final_authority_received);
   const supPending = !!c.supplementary_estimate_completed && !c.supplementary_authority_received;
-  if (authorised) return supPending ? 'Awaiting Sup Authority' : 'Authorised';
+  if (authorised) {
+    if (supPending) return 'Awaiting Sup Authority';
+    // On site with the authority in: the repair is under way.
+    return c.on_site_date ? 'In Repair' : 'Authorised';
+  }
   if (c.estimate_completed) return 'Awaiting Authority';
   if (c.bodyshop_id) return 'Awaiting Estimate';
   return 'Waiting Repairer Allocation';
@@ -194,15 +198,20 @@ export function applyStatusRules(prev = {}, next = {}) {
         // An after-repair status on a claim with no hand-over date is left as it
         // is (the date is more likely missing than the status wrong); the
         // clean-up lists these so the date can be added.
-      } else if (repairerRemoved && PRE.includes(secondary)) {
+      } else if (repairerRemoved && (PRE.includes(secondary) || secondary === 'In Repair')) {
         set('secondary_status', 'Waiting Repairer Allocation', 'Repairer removed');
       } else if (fieldsMoved && target !== 'Waiting Repairer Allocation') {
         const current = INTAKE.includes(secondary) || !secondary ? 0 : (PRE_RANK[secondary] ?? 0);
-        const supAnswered = secondary === 'Awaiting Sup Authority' && target === 'Authorised';
-        if (PRE_RANK[target] > current || supAnswered) {
+        // A supplementary estimate can arrive mid-repair (pausing In Repair), and its
+        // authority puts the claim back to Authorised / In Repair.
+        const supAnswered = secondary === 'Awaiting Sup Authority' && ['Authorised', 'In Repair'].includes(target);
+        const supRaised = target === 'Awaiting Sup Authority' && changed(prev, next, 'supplementary_estimate_completed');
+        if (PRE_RANK[target] > current || supAnswered || supRaised) {
           set('secondary_status', target, target === 'Awaiting Estimate' ? 'Repairer allocated'
             : target === 'Awaiting Authority' ? 'Estimate received'
-              : target === 'Awaiting Sup Authority' ? 'Supplementary estimate received' : 'Authority received');
+              : target === 'Awaiting Sup Authority' ? 'Supplementary estimate received'
+                : target === 'In Repair' ? (changed(prev, next, 'on_site_date') ? 'Vehicle on site' : 'Authority received')
+                  : supAnswered ? 'Supplementary authority received' : 'Authority received');
         }
       }
     }

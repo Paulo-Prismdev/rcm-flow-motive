@@ -18,7 +18,7 @@ export function getPipelineStage(claim) {
   if (isExceptionOutcome(getClaimOutcome(claim)) || isExceptionJourney(journey)) return null;
   if (journey === 'Claim Complete' || secondary === 'File Complete') return 'complete';
   if (journey === 'Returned to Customer' || journey === 'Repairs Complete') return 'handover';
-  if (journey === 'On-Site' || journey === 'Awaiting Parts' || journey === 'Rectification' || (claim.on_site_date && !claim.hand_over_date)) return 'on_site';
+  if (journey === 'On-Site' || journey === 'Awaiting Parts' || journey === 'Rectification' || secondary === 'In Repair' || (claim.on_site_date && !claim.hand_over_date)) return 'on_site';
   if (journey === 'Booked In') return 'instructed';
   if (['Awaiting Authority', 'Awaiting Sup Authority', 'Authorised'].includes(secondary)) return 'authority';
   if (['Awaiting Estimate', 'Awaiting Private Estimate', 'Waiting Indemnity Details', 'Waiting Repairer Allocation'].includes(secondary)) return 'estimate';

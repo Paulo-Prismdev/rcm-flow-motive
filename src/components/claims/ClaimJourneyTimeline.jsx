@@ -124,7 +124,7 @@ export default function ClaimJourneyTimeline({ claim, updates = [] }) {
   const onSiteSet = !!claim.on_site_date;
   // On site with authority in means the vehicle is being repaired, even when the
   // journey hasn't advanced past On-Site.
-  const secondaryInRepair = onSiteSet && !claim.hand_over_date && (claim.secondary_status === 'Authorised' || !!claim.authority_received);
+  const secondaryInRepair = onSiteSet && !claim.hand_over_date && (['Authorised', 'In Repair'].includes(claim.secondary_status) || !!claim.authority_received);
 
   const getMilestoneInfo = (id) => {
     const statusNames = MILESTONE_STATUS_MAP[id] || [];
