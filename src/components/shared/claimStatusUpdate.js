@@ -1,6 +1,7 @@
 import { EXCEPTION_JOURNEY_STATUSES, journeyStatusNamesForOutcome } from './claimStatusV2';
 import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim } from './claimOutcome';
 import { withTotalLossMarker } from './totalLoss';
+import { applyStatusRules } from './claimStatusRules';
 
 // Outcome / closed statuses — journey values that stop the 48hr update timer.
 // 'Returned to Customer' is the v2 equivalent of the legacy 'Completed'.
@@ -226,5 +227,9 @@ export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondar
   // Setting the outcome to Total Loss stamps the day that happened (and leaving
   // Total Loss clears it again), so a salvage collection date that is still
   // missing can be chased from the job's own marker.
-  return withTotalLossMarker(claim, updateData);
+  // The status rules then fill in what the system can work out (internal status
+  // from the claim and Financials, extra status tidied) without overriding what
+  // was picked in the form.
+  const { patch: auto } = applyStatusRules(claim || {}, { ...(claim || {}), ...updateData });
+  return withTotalLossMarker(claim, { ...updateData, ...auto });
 }
