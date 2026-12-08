@@ -122,9 +122,9 @@ export default function ClaimJourneyTimeline({ claim, updates = [] }) {
 
   const currentRank = getJourneyRank(journeyStatus);
   const onSiteSet = !!claim.on_site_date;
-  // The "In Repair" secondary status signals the vehicle is actively being repaired,
-  // even when journey_status hasn't advanced past On-Site.
-  const secondaryInRepair = onSiteSet && claim.secondary_status === 'In Repair';
+  // On site with authority in means the vehicle is being repaired, even when the
+  // journey hasn't advanced past On-Site.
+  const secondaryInRepair = onSiteSet && !claim.hand_over_date && (claim.secondary_status === 'Authorised' || !!claim.authority_received);
 
   const getMilestoneInfo = (id) => {
     const statusNames = MILESTONE_STATUS_MAP[id] || [];
@@ -213,7 +213,7 @@ export default function ClaimJourneyTimeline({ claim, updates = [] }) {
                 <p className={`text-xs font-semibold leading-tight ${
                   info.isActive ? 'text-primary' : info.isCompleted ? 'text-foreground' : 'text-muted-foreground'
                 }`}>
-                  {milestone.id === 'in_repair' ? (onSiteSet ? (claim.secondary_status || 'In Repair') : 'In Repair') : milestone.label}
+                  {milestone.label}
                 </p>
                 {formatDate(info.date) && (
                   <p className="text-xs text-muted-foreground mt-0.5">{formatDate(info.date)}</p>
