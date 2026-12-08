@@ -11,7 +11,8 @@ import { format, differenceInDays, parseISO } from 'date-fns';
 import { getGroupKey, GROUP_STATUSES } from '@/components/shared/claimGrouping';
 import { INTERNAL_PHASES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
 import { getClaimOutcome } from '@/components/shared/claimOutcome';
-import { deriveInvoiceStatus } from '@/components/shared/invoiceChecklist';
+import { deriveInvoiceStatus, repairNet } from '@/components/shared/invoiceChecklist';
+import { getClaimValue } from '@/components/dashboard/opsDashboardHelpers';
 
 // The same status a claim sits under on the Repairs list: journey stage, with the
 // internal status where that drives the group, "On Site" while the vehicle is with
@@ -129,18 +130,12 @@ export default function Reports() {
         }, 0) / completedClaims.length
       : 0;
 
-    // Repair value: the final repair cost (ex VAT) where it is known, otherwise the
-    // authorised amount (net). Only repairs with a value count towards the average:
-    // cancelled jobs, write-offs and claims not yet authorised are left out rather
-    // than counted as £0.
-    const repairValue = (claim) => {
-      const finalGross = Number(claim.final_repair_cost) || 0;
-      if (finalGross > 0) return finalGross / 1.2;
-      return Number(claim.authority_cost_net) || 0;
-    };
+    // Repair value: the Final repair cost on Financials (Step 2 · Job figures),
+    // ex VAT. Only repairs that have one count: anything else (cancelled, write-offs,
+    // repairs not yet costed) is left out rather than counted as £0.
     const valued = filteredClaims
       .filter((c) => getClaimOutcome(c) === 'Repair')
-      .map(repairValue)
+      .map((c) => repairNet(c))
       .filter((v) => v > 0);
     const totalValue = valued.reduce((sum, v) => sum + v, 0);
     const valuedCount = valued.length;
@@ -191,7 +186,7 @@ export default function Reports() {
     .map(([name, value]) => ({ name, value }));
 
   const handleExport = () => {
-    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value', 'Created Date', 'Completion Date'];
+    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value (ex VAT)', 'Created Date', 'Completion Date'];
     const rows = filteredClaims.map(c => [
       c.job_number || '',
       c.client_name || '',
@@ -204,7 +199,7 @@ export default function Reports() {
       c.claim_type || '',
       c.referrer || '',
       c.insurer || '',
-      c.final_repair_cost || c.authority_cost_gross || '',
+      getClaimValue(c) || '',
       c.created_date ? format(new Date(c.created_date), 'dd/MM/yyyy') : '',
       c.completion_date ? format(new Date(c.completion_date), 'dd/MM/yyyy') : '',
     ]);
@@ -381,7 +376,7 @@ export default function Reports() {
                 <TrendingUp className="w-4 h-4 lg:w-5 lg:h-5 text-muted-foreground" aria-hidden="true" />
               </div>
               <p className="text-2xl lg:text-3xl font-bold">£{metrics.avgValue.toLocaleString(undefined, {maximumFractionDigits: 0})}</p>
-              <p className="text-xs text-foreground-muted mt-1">Total: £{metrics.totalValue.toLocaleString(undefined, {maximumFractionDigits: 0})} across {metrics.valuedCount} repair{metrics.valuedCount === 1 ? '' : 's'} · ex VAT, final cost or authority</p>
+              <p className="text-xs text-foreground-muted mt-1">Total: £{metrics.totalValue.toLocaleString(undefined, {maximumFractionDigits: 0})} across {metrics.valuedCount} repair{metrics.valuedCount === 1 ? '' : 's'} with a final repair cost · ex VAT</p>
             </div>
 
             <div className="rounded-xl border border-border bg-card shadow-card p-4 lg:p-5">

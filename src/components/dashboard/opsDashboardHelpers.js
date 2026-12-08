@@ -25,8 +25,16 @@ export function getPipelineStage(claim) {
   return 'new';
 }
 
+// A claim's value, always ex VAT: the final repair cost (as on Financials, entered
+// inc VAT) where known, otherwise the authorised amount, otherwise the estimate.
+const num = (v) => Number(v) || 0;
 export function getClaimValue(claim) {
-  return claim.final_repair_cost || claim.authority_cost_gross || claim.estimate_cost_gross || 0;
+  if (num(claim.final_repair_cost) > 0) return Math.round((num(claim.final_repair_cost) / 1.2) * 100) / 100;
+  if (num(claim.authority_cost_net) > 0) return num(claim.authority_cost_net);
+  if (num(claim.authority_cost_gross) > 0) return Math.round((num(claim.authority_cost_gross) / 1.2) * 100) / 100;
+  if (num(claim.estimate_cost_net) > 0) return num(claim.estimate_cost_net);
+  if (num(claim.estimate_cost_gross) > 0) return Math.round((num(claim.estimate_cost_gross) / 1.2) * 100) / 100;
+  return 0;
 }
 
 export function isOpenClaim(claim) {
