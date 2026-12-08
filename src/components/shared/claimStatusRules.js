@@ -155,8 +155,8 @@ export function applyStatusRules(prev = {}, next = {}) {
 
   // ── Internal status ──
   const secondary = val(next.secondary_status);
-  if (!userSet.secondary && !isRectificationOpen(next)) {
-    const unknown = secondary && !isCurrentInternal(secondary);
+  const unknown = secondary && !isCurrentInternal(secondary);
+  if ((!userSet.secondary || unknown) && !isRectificationOpen(next)) {
     if (isReleased(next)) {
       // After repair: read from Financials. A claim with no invoicing on file yet
       // keeps an invoiced status it was given by hand before tracking began.
@@ -190,7 +190,7 @@ export function applyStatusRules(prev = {}, next = {}) {
   if (tertiary) {
     const mapped = RETIRED_STATUS_VALUES[tertiary];
     if (tertiary === val(next.secondary_status)) set('tertiary_status', '', 'Same as the internal status');
-    else if (!userSet.tertiary) {
+    else if (!userSet.tertiary || mapped || !isCurrentExtra(tertiary)) {
       const imagesAdded = (next.image_urls?.length || 0) > (prev.image_urls?.length || 0);
       if (mapped?.startsWith('extra:')) set('tertiary_status', mapped.slice(6), 'Renamed');
       else if (!isCurrentExtra(tertiary)) set('tertiary_status', '', `${tertiary} is not an extra status`);
