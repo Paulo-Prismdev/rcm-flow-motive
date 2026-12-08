@@ -9,6 +9,9 @@ import { Calendar, Download, Filter, TrendingUp, BarChart3, PieChart as PieChart
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList, ResponsiveContainer } from 'recharts';
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { getGroupKey, GROUP_STATUSES } from '@/components/shared/claimGrouping';
+import { INTERNAL_PHASES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
+import { getClaimOutcome } from '@/components/shared/claimOutcome';
+import { deriveInvoiceStatus } from '@/components/shared/invoiceChecklist';
 
 // The same status a claim sits under on the Repairs list: journey stage, with the
 // internal status where that drives the group, "On Site" while the vehicle is with
@@ -32,6 +35,8 @@ export default function Reports() {
   const [dateTo, setDateTo] = useState('');
   const [filterClaimType, setFilterClaimType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterInternal, setFilterInternal] = useState('all');
+  const [filterExtra, setFilterExtra] = useState('all');
   const [filterReferrer, setFilterReferrer] = useState('all');
   const [filterInsurer, setFilterInsurer] = useState('all');
 
@@ -74,12 +79,14 @@ export default function Reports() {
       if (dateTo && (!received || received > dateTo)) return false;
       if (filterClaimType !== 'all' && claim.claim_type !== filterClaimType) return false;
       if (filterStatus !== 'all' && reportStatus(claim) !== filterStatus) return false;
+      if (filterInternal !== 'all' && (claim.secondary_status || '') !== filterInternal) return false;
+      if (filterExtra !== 'all' && (filterExtra === '__any__' ? !claim.tertiary_status : claim.tertiary_status !== filterExtra)) return false;
       if (filterReferrer !== 'all' && refKey(claim) !== filterReferrer) return false;
       if (filterInsurer !== 'all' && claim.insurer !== filterInsurer) return false;
       
       return true;
     });
-  }, [claims, dateFrom, dateTo, filterClaimType, filterStatus, filterReferrer, filterInsurer, referrerCompanies]);
+  }, [claims, dateFrom, dateTo, filterClaimType, filterStatus, filterInternal, filterExtra, filterReferrer, filterInsurer, referrerCompanies]);
 
   const metrics = useMemo(() => {
     const total = filteredClaims.length;
@@ -129,7 +136,7 @@ export default function Reports() {
     const avgValue = total > 0 ? totalValue / total : 0;
 
     const invoiceBreakdown = filteredClaims.reduce((acc, claim) => {
-      const status = claim.invoice_status || 'Not Ready for Invoicing';
+      const status = deriveInvoiceStatus(claim) || claim.invoice_status || 'Not Ready for Invoicing';
       acc[status] = (acc[status] || 0) + 1;
       return acc;
     }, {});
@@ -172,12 +179,16 @@ export default function Reports() {
     .map(([name, value]) => ({ name, value }));
 
   const handleExport = () => {
-    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Type', 'Referrer', 'Insurer', 'Value', 'Created Date', 'Completion Date'];
+    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value', 'Created Date', 'Completion Date'];
     const rows = filteredClaims.map(c => [
       c.job_number || '',
       c.client_name || '',
       c.reg || '',
       reportStatus(c),
+      getClaimOutcome(c) || '',
+      c.journey_status || c.job_status || '',
+      c.secondary_status || '',
+      c.tertiary_status || '',
       c.claim_type || '',
       c.referrer || '',
       c.insurer || '',
@@ -210,13 +221,15 @@ export default function Reports() {
   ).sort((a, b) => a.label.localeCompare(b.label));
   const uniqueInsurers = [...new Set(claims.map(c => c.insurer).filter(Boolean))];
 
-  const hasActiveFilters = dateFrom || dateTo || filterClaimType !== 'all' || filterStatus !== 'all' || filterReferrer !== 'all' || filterInsurer !== 'all';
+  const hasActiveFilters = dateFrom || dateTo || filterClaimType !== 'all' || filterStatus !== 'all' || filterInternal !== 'all' || filterExtra !== 'all' || filterReferrer !== 'all' || filterInsurer !== 'all';
 
   const clearFilters = () => {
     setDateFrom('');
     setDateTo('');
     setFilterClaimType('all');
     setFilterStatus('all');
+    setFilterInternal('all');
+    setFilterExtra('all');
     setFilterReferrer('all');
     setFilterInsurer('all');
   };
@@ -245,7 +258,7 @@ export default function Reports() {
         />
 
         {/* Filters */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 lg:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-2 lg:gap-3">
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1">From</label>
             <Input
@@ -290,6 +303,27 @@ export default function Reports() {
             >
               <option value="all">All statuses</option>
               {uniqueStatuses.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-foreground-muted mb-1">Internal status</label>
+            <select value={filterInternal} onChange={(e) => setFilterInternal(e.target.value)}
+              className="w-full h-9 rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground">
+              <option value="all">All internal statuses</option>
+              {INTERNAL_PHASES.map(p => (
+                <optgroup key={p.id} label={p.label}>
+                  {p.statuses.map(n => <option key={n} value={n}>{n}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-foreground-muted mb-1">Extra status</label>
+            <select value={filterExtra} onChange={(e) => setFilterExtra(e.target.value)}
+              className="w-full h-9 rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground">
+              <option value="all">All</option>
+              <option value="__any__">Any extra status</option>
+              {EXTRA_STATUSES.map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
           <div>
