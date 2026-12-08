@@ -11,10 +11,12 @@ function replacePlaceholders(template: string, claim: any): string {
 }
 
 // ── Closed-claim check ──
-// Update tracking is closed once invoiced or cancelled. Such claims are never chased.
+// Update tracking is closed once invoiced, cancelled, at Claim Complete or
+// confirmed a total loss (same rule as the app). Such claims are never chased.
 function isUpdateTrackingClosed(claim: any): boolean {
   if (!claim) return true;
-  if (isCancelledClaim(claim)) return true;
+  if (isCancelledClaim(claim) || isTotalLossClaim(claim)) return true;
+  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
 
