@@ -14,6 +14,14 @@ const TILES = [
     big: (s) => s.overdue, sub: () => 'case or client 48hrs',
   },
   {
+    key: 'awaitingAllocation', label: 'Awaiting allocation', to: 'Claims', query: 'allocation=awaiting',
+    big: (s) => s.awaitingAllocation, sub: () => 'no repairer yet',
+  },
+  {
+    key: 'awaitingAcceptance', label: 'Awaiting acceptance', to: 'Claims', query: 'acceptance=awaiting',
+    big: (s) => s.awaitingAcceptance, sub: () => 'repairer not confirmed',
+  },
+  {
     key: 'authority', label: 'Awaiting authority', to: 'Claims',
     big: (s) => s.authority, sub: () => 'incl. supplementary',
   },
@@ -35,13 +43,13 @@ export default function AtAGlanceStrip({ stats }) {
   const navigate = useNavigate();
 
   return (
-    <div className="grid grid-cols-2 m-keep-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="grid grid-cols-2 m-keep-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
       {TILES.map((tile) => {
         const alert = tile.danger && stats[tile.key] > 0;
         return (
           <button
             key={tile.key}
-            onClick={() => navigate(createPageUrl(tile.to) + (tile.group ? `?group=${encodeURIComponent(tile.group)}` : ''))}
+            onClick={() => navigate(createPageUrl(tile.to) + (tile.group ? `?group=${encodeURIComponent(tile.group)}` : tile.query ? `?${tile.query}` : ''))}
             className="bg-card border border-border rounded-xl px-4 py-3.5 text-left hover:bg-muted transition-colors group min-h-[104px] flex flex-col justify-between shadow-card"
           >
             <div className="flex items-center justify-between">

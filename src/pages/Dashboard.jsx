@@ -78,6 +78,11 @@ export default function Dashboard() {
       // collected are not being repaired, so they are left out).
       inRepair: openClaims.filter((c) => getClaimOutcome(c) !== 'Total Loss'
         && (c.secondary_status === 'In Repair' || getGroupKey(c) === 'On Site')).length,
+      // Repairs with no repairer on yet, and repairers who have not accepted.
+      awaitingAllocation: openClaims.filter((c) => getClaimOutcome(c) !== 'Total Loss'
+        && !c.bodyshop_id && !c.hand_over_date).length,
+      awaitingAcceptance: openClaims.filter((c) => getClaimOutcome(c) !== 'Total Loss'
+        && c.bodyshop_id && !c.repairer_accepted && !c.hand_over_date).length,
       toInvoice: sum('toInvoice'),
       toInvoiceClaims: countWith('toInvoice'),
       owed: sum('owed'),
