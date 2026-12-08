@@ -23,8 +23,13 @@ export default function WidgetDepartmentStats({ config, isEditMode }) {
     return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
   });
 
+  // A claim is in progress while its vehicle is with the repairer (on site and
+  // not yet handed back); other departments still read their own status.
   const inProgress = activeRecords.filter(r => {
-    const status = r.job_status || r.status || r.sourcing_status;
+    if ('journey_status' in r || 'job_status' in r) {
+      return !!r.on_site_date && !r.hand_over_date && !r.salvage_collected_date && r.outcome !== 'Cancelled';
+    }
+    const status = r.status || r.sourcing_status;
     return status && status.toLowerCase().includes('progress');
   });
 

@@ -20,7 +20,7 @@ const OPEN_ZERO_EXCESS = {
   archived: { $ne: true },
   claim_complete_date: { $in: [null, ''] },
   cancellation_date: { $in: [null, ''] },
-  job_status: { $nin: ['Cancelled'] },
+  outcome: { $nin: ['Cancelled'] },
 };
 
 const LIST_FIELDS = ['job_number', 'reg', 'client_name', 'claim_type', 'job_status', 'secondary_status', 'date_received', 'insurer', 'policy_excess', 'excess_tbc'];

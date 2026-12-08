@@ -15,7 +15,8 @@ Deno.serve(async (req) => {
     }
 
     const updateData = {};
-    if (job_status !== undefined) updateData.job_status = job_status;
+    // The journey is held in journey_status; job_status is its legacy copy.
+    if (job_status !== undefined) { updateData.job_status = job_status; updateData.journey_status = job_status; }
     if (secondary_status !== undefined) updateData.secondary_status = secondary_status;
 
     await base44.entities.Claim.update(claimId, updateData);
