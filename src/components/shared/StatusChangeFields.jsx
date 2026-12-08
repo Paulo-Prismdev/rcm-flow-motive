@@ -1,11 +1,10 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
-  JOURNEY_STATUSES,
-  SECONDARY_STATUSES,
-  TERTIARY_STATUSES,
+  INTERNAL_PHASES,
+  EXTRA_STATUSES,
+  isAutoInternalStatus,
   journeyStatusesForOutcome,
-  getJourneyDescription,
   nextJourneySteps,
   suggestedInternalStatuses,
   getInternalStatusDescription,
@@ -24,9 +23,12 @@ import { useStatusConfigs } from './StatusConfigContext';
 // to, and both internal pickers open with the statuses that read naturally at
 // that stage, with the full list below so nothing is restricted.
 //
-// Internal status options come from the ClaimStatusConfig entity (managed via
-// Settings → Status Management) so that tab is the single source of truth; the
-// hardcoded arrays in claimStatusV2 are the fallback when no configs are loaded.
+// The internal status is picked from its three phases (Intake, Before repair,
+// After repair) and the extra status from its own short list, so the two never
+// overlap. Statuses the system sets itself are marked "auto": they can still be
+// picked, but normally move on their own. Settings → Status Management can switch
+// a status off or give it its own description; it cannot add names that would
+// overlap another level.
 export default function StatusChangeFields({ value, onChange, claim }) {
   const { claimStatuses } = useStatusConfigs();
   const today = new Date().toISOString().split('T')[0];
@@ -42,16 +44,12 @@ export default function StatusChangeFields({ value, onChange, claim }) {
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }, [claimStatuses]);
 
-  const secondaryOptions = React.useMemo(() => {
-    const names = configured.map(s => s.status_name);
-    // If configs exist, use them as the source of truth. Otherwise fall back
-    // to the hardcoded list so the form is never empty.
-    return names.length > 0 ? names : SECONDARY_STATUSES;
-  }, [configured]);
-
-  // The additional status uses the same option set as the main one so any status
-  // can also be flagged as extra information.
-  const tertiaryOptions = secondaryOptions.length > 0 ? secondaryOptions : TERTIARY_STATUSES;
+  // A status switched off in Settings is not offered (unless the claim holds it).
+  const switchedOff = React.useMemo(
+    () => new Set((claimStatuses || []).filter(s => s.is_active === false).map(s => s.status_name)),
+    [claimStatuses],
+  );
+  const offered = (name, current) => name === current || !switchedOff.has(name);
 
   // A configured status may carry its own description; the built-in meaning is
   // the fallback so every status explains itself.
@@ -91,9 +89,6 @@ export default function StatusChangeFields({ value, onChange, claim }) {
       next.hand_over_date = '';
       next.salvage_collected_date = '';
     }
-
-    if (v && field === 'tertiary' && v === value.secondary) next.tertiary = '';
-    if (v && field === 'secondary' && v === value.tertiary) next.tertiary = '';
 
     // Entering a stage that owns a date records that date; moving on clears the
     // ones that belong to another stage.
@@ -140,50 +135,18 @@ export default function StatusChangeFields({ value, onChange, claim }) {
   const labelCls = 'block text-xs text-muted-foreground mb-1';
   const hintCls = 'text-xs text-muted-foreground mt-0.5';
 
-  // If a current value isn't in the available options (for example a status that
-  // was removed from Settings), include it so the dropdown still shows it.
-  const ensureIncluded = (options, current) =>
-    current && !options.includes(current) ? [current, ...options] : options;
-
-  // Split an option list so whatever reads naturally at this stage comes first,
-  // without hiding anything.
-  const splitSuggested = (options, journey) => {
-    const suggested = suggestedInternalStatuses(journey).filter(s => options.includes(s));
-    const rest = options.filter(s => !suggested.includes(s));
-    return { suggested, rest };
-  };
-
   const journeyValue = value?.journey || '';
-  const secondaryList = ensureIncluded(secondaryOptions, value?.secondary);
-  const tertiaryList = ensureIncluded(tertiaryOptions, value?.tertiary);
-  const mainSplit = splitSuggested(secondaryList, journeyValue);
-  const extraSplit = splitSuggested(tertiaryList, journeyValue);
-  const suggestedGroupLabel = journeyValue ? `Suggested for ${journeyValue}` : 'Suggested';
+  const suggested = suggestedInternalStatuses(journeyValue);
+  const autoTag = (name) => (isAutoInternalStatus(name) ? ' (auto)' : '');
+  const currentSecondary = value?.secondary || '';
+  const currentTertiary = value?.tertiary || '';
+  const knownInternal = INTERNAL_PHASES.some(p => p.statuses.includes(currentSecondary));
 
   const showOnSiteDate = journeyValue === 'On-Site';
   const showCompletionDate = journeyValue === 'Repairs Complete';
   const showHandOverDate = journeyValue === 'Returned to Customer';
   const showClaimCompleteDate = journeyValue === 'Claim Complete';
   const showSalvageDate = journeyValue === 'Salvage Collected';
-
-  const renderInternalOptions = ({ suggested, rest }, { exclude }) => (
-    <>
-      {suggested.length > 0 && (
-        <optgroup label={suggestedGroupLabel}>
-          {suggested.map(s => (
-            <option key={s} value={s} disabled={s === exclude}>{s === exclude ? `${s} (already the other status)` : s}</option>
-          ))}
-        </optgroup>
-      )}
-      {rest.length > 0 && (
-        <optgroup label="All statuses">
-          {rest.map(s => (
-            <option key={s} value={s} disabled={s === exclude}>{s === exclude ? `${s} (already the other status)` : s}</option>
-          ))}
-        </optgroup>
-      )}
-    </>
-  );
 
   const outcomeField = (
     <div>
@@ -287,21 +250,32 @@ export default function StatusChangeFields({ value, onChange, claim }) {
       )}
 
       <div>
-        <label className={labelCls}>Main internal status (groups the claim on the Repairs list)</label>
-        <select value={value?.secondary || ''} onChange={(e) => set('secondary', e.target.value)} className={selectCls}>
-          <option value="">No main internal status</option>
-          {renderInternalOptions(mainSplit, { exclude: value?.tertiary })}
+        <label className={labelCls}>Internal status (groups the claim on the Repairs list)</label>
+        <select value={currentSecondary} onChange={(e) => set('secondary', e.target.value)} className={selectCls}>
+          <option value="">No internal status</option>
+          {currentSecondary && !knownInternal && <option value={currentSecondary}>{currentSecondary} (retired)</option>}
+          {INTERNAL_PHASES.map(phase => (
+            <optgroup key={phase.id} label={phase.label}>
+              {phase.statuses.filter(n => offered(n, currentSecondary)).map(n => (
+                <option key={n} value={n}>{suggested.includes(n) ? '★ ' : ''}{n}{autoTag(n)}</option>
+              ))}
+            </optgroup>
+          ))}
         </select>
-        {value?.secondary && <p className={hintCls}>{describe(value.secondary)}</p>}
+        <p className={hintCls}>
+          {currentSecondary ? describe(currentSecondary) : ''}
+          {currentSecondary && isAutoInternalStatus(currentSecondary) ? ' Set automatically from the claim — you only need to change it to correct it.' : ''}
+        </p>
       </div>
 
       <div>
-        <label className={labelCls}>Additional internal status</label>
-        <select value={value?.tertiary || ''} onChange={(e) => set('tertiary', e.target.value)} className={selectCls}>
-          <option value="">No additional internal status</option>
-          {renderInternalOptions(extraSplit, { exclude: value?.secondary })}
+        <label className={labelCls}>Extra status (a temporary blocker on top of the internal status)</label>
+        <select value={currentTertiary} onChange={(e) => set('tertiary', e.target.value)} className={selectCls}>
+          <option value="">No extra status</option>
+          {currentTertiary && !EXTRA_STATUSES.includes(currentTertiary) && <option value={currentTertiary}>{currentTertiary} (retired)</option>}
+          {EXTRA_STATUSES.filter(n => offered(n, currentTertiary)).map(n => <option key={n} value={n}>{n}</option>)}
         </select>
-        {value?.tertiary && <p className={hintCls}>{describe(value.tertiary)}</p>}
+        {currentTertiary && <p className={hintCls}>{describe(currentTertiary)}</p>}
       </div>
     </div>
   );
