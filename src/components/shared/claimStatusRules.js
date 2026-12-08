@@ -31,6 +31,7 @@ const TOTAL_LOSS_RANK = { 'Total Loss': 0, 'Salvage Collected': 1, 'Claim Comple
 const JOURNEY_DATES = ['booking_in_date', 'on_site_date', 'completion_date', 'hand_over_date', 'salvage_collected_date', 'rectification_hand_over_date'];
 const PRE_REPAIR_FIELDS = ['bodyshop_id', 'estimate_completed', 'authority_received', 'final_authority_received', 'supplementary_estimate_completed', 'supplementary_authority_received'];
 const PRE_RANK = { 'Awaiting Estimate': 1, 'Awaiting Authority': 2, 'Authorised': 3, 'Awaiting Sup Authority': 4 };
+const POST_RANK = { 'Awaiting BLD Invoice': 0, 'Invoice Pending': 1, 'Invoiced': 2, 'File Complete': 3 };
 const INTAKE = INTERNAL_PHASES.find((p) => p.id === 'intake').statuses;
 const PRE = INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses;
 const BEFORE_REPAIR_EXTRAS = ['Awaiting Recovery', 'Awaiting Images from Client', 'Awaiting Engineer', 'Parts Ordered', 'Parts Delay'];
@@ -154,14 +155,24 @@ export function applyStatusRules(prev = {}, next = {}) {
   if (val(next.job_status) !== val(next.journey_status)) set('job_status', next.journey_status, 'Kept in step with the journey');
 
   // ── Internal status ──
+  // An extra status typed into the internal status (Awaiting Recovery, Awaiting
+  // Liability…) moves across to the extra status, where it belongs.
+  const typed = val(next.secondary_status);
+  if (typed && isCurrentExtra(typed)) {
+    const currentExtra = val(next.tertiary_status);
+    if (!currentExtra || !isCurrentExtra(currentExtra)) set('tertiary_status', typed, 'Moved from the internal status');
+    set('secondary_status', '', `${typed} is an extra status`);
+  }
   const secondary = val(next.secondary_status);
   const unknown = secondary && !isCurrentInternal(secondary);
-  if ((!userSet.secondary || unknown) && !isRectificationOpen(next)) {
+  const movedAcross = !!typed && !secondary;
+  if ((!userSet.secondary || unknown || movedAcross) && !isRectificationOpen(next)) {
     if (isReleased(next)) {
-      // After repair: read from Financials. A claim with no invoicing on file yet
-      // keeps an invoiced status it was given by hand before tracking began.
-      const keepOld = !hasInvoicingData(next) && ['Invoiced', 'File Complete'].includes(secondary);
-      if (!keepOld) set('secondary_status', postRepairStatus(next), 'From Financials');
+      // After repair: read from Financials, and only ever forward (a claim marked
+      // Invoiced by hand is not put back to Invoice Pending).
+      const target = postRepairStatus(next);
+      const current = POST_RANK[secondary];
+      if (current === undefined || POST_RANK[target] > current) set('secondary_status', target, 'From Financials');
     } else {
       const target = preRepairStatus(next);
       const phase = internalPhaseOf(secondary);
@@ -169,8 +180,12 @@ export function applyStatusRules(prev = {}, next = {}) {
       const repairerRemoved = !!prev.bodyshop_id && !next.bodyshop_id;
       if (!secondary && !next.bodyshop_id && !next.estimate_completed) {
         set('secondary_status', 'New', 'New claim');
-      } else if (unknown || phase === 'post_repair') {
-        set('secondary_status', target, unknown ? `${secondary} is no longer an internal status` : 'Vehicle not back yet');
+      } else if (unknown || !secondary) {
+        set('secondary_status', target, unknown ? `${secondary} is no longer an internal status` : 'No internal status');
+      } else if (phase === 'post_repair') {
+        // An after-repair status on a claim with no hand-over date is left as it
+        // is (the date is more likely missing than the status wrong); the
+        // clean-up lists these so the date can be added.
       } else if (repairerRemoved && PRE.includes(secondary)) {
         set('secondary_status', 'Waiting Repairer Allocation', 'Repairer removed');
       } else if (fieldsMoved && target !== 'Waiting Repairer Allocation') {
