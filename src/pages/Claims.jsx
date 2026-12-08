@@ -253,15 +253,17 @@ export default function ClaimsPage() {
   const availableStatuses = OPEN_GROUP_STATUSES;
   const subGroupOrder = SECONDARY_STATUSES;
 
-  // Collapse all groups by default on load
+  // Collapse all groups by default on load; a link from the dashboard
+  // (?group=Invoiced) opens that one group.
   useEffect(() => {
     if (availableStatuses.length > 0) {
+      const open = new URLSearchParams(location.search).get('group');
       const collapsed = {};
-      availableStatuses.forEach(s => { collapsed[s] = true; });
-      collapsed['__other__'] = true;
+      availableStatuses.forEach(s => { collapsed[s] = s !== open; });
+      collapsed['__other__'] = open !== 'Closed';
       setCollapsedGroups(collapsed);
     }
-  }, [availableStatuses.length]);
+  }, [availableStatuses.length, location.search]);
 
   const uniqueInsurers = [...new Set(claims.map(c => c.insurer).filter(Boolean))].sort();
   const uniqueAuthorisingParties = [...new Set(
