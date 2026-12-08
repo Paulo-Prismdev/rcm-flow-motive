@@ -16,6 +16,7 @@ import {
 } from '@/components/shared/claimStatusV2';
 import { OUTCOMES } from '@/components/shared/claimOutcome';
 import { notify, notifyError } from '@/lib/dialogs';
+import { Link } from 'react-router-dom';
 
 const COLOURS = {
   blue: '#3b82f6', green: '#10b981', orange: '#f97316', red: '#ef4444',
@@ -134,7 +135,10 @@ export default function ClaimStatusSettings() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-[15px] font-semibold">Claim statuses</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-semibold">Claim statuses</h2>
+        <Link to="/admin/status-migration" className="text-xs text-primary underline">Status clean-up →</Link>
+      </div>
 
       <div className="neomorph-inset p-4 bg-info-bg flex gap-2 text-sm text-info-fg">
         <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
