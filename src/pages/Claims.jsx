@@ -186,7 +186,7 @@ export default function ClaimsPage() {
   const [dateField, setDateField] = useState('date_received');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(() => /[?&](acceptance|allocation)=/.test(window.location.search));
   const [showForm, setShowForm] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
   const { toast } = useToast();
@@ -263,10 +263,13 @@ export default function ClaimsPage() {
   // (?group=Invoiced) opens that one group.
   useEffect(() => {
     if (availableStatuses.length > 0) {
-      const open = new URLSearchParams(window.location.search).get('group');
+      const params = new URLSearchParams(window.location.search);
+      const open = params.get('group');
+      // Arriving filtered from the dashboard: show every matching claim.
+      const showAll = !!(params.get('acceptance') || params.get('allocation'));
       const collapsed = {};
-      availableStatuses.forEach(s => { collapsed[s] = s !== open; });
-      collapsed['__other__'] = open !== 'Closed';
+      availableStatuses.forEach(s => { collapsed[s] = !showAll && s !== open; });
+      collapsed['__other__'] = !showAll && open !== 'Closed';
       setCollapsedGroups(collapsed);
     }
   }, [availableStatuses.length]);
