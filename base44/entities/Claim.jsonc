@@ -601,6 +601,18 @@
       "format": "date",
       "description": "Salvage Collected - total loss claims only. Written by the Salvage Collected journey stage (as On-Site writes the on-site date). The day the salvage was collected, which puts a total loss claim on the invoicing radar in place of the vehicle's return, and is what its invoice pack is chased from."
     },
+    "salvage_disposition": {
+      "type": "string",
+      "enum": [
+        "Collected by salvage agent",
+        "Retained by client"
+      ],
+      "description": "Total loss claims: who has the vehicle after the write-off. With 'Retained by client' there is no salvage agent, and salvage_collected_date holds the day the client kept it."
+    },
+    "key_dates_na": {
+      "type": "object",
+      "description": "Key dates marked as not applying to this job, by field name (e.g. { booking_in_date: true }). A claim can only be completed once every key date it needs is filled in or marked here."
+    },
     "total_loss_marked_date": {
       "type": "string",
       "format": "date",
