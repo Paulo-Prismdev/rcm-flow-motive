@@ -200,7 +200,7 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           )}
         </select>
         {journeyLabelFor(journeyValue) && <p className={hintCls}>{journeyLabelFor(journeyValue)}</p>}
-        {completeBlocked && (
+        {completeBlocked && ['Returned to Customer', 'Salvage Collected', 'Rectification'].includes(journeyValue) && (
           <p className="text-xs text-warning-fg mt-1">Can't be completed yet — still needed: {describeBlockers(blockers)} (Key dates).</p>
         )}
         {nextSteps.length > 0 && (
