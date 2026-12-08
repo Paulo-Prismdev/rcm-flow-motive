@@ -8,11 +8,20 @@ import { Button } from '@/components/ui/button';
 import { Calendar, Download, Filter, TrendingUp, BarChart3, PieChart as PieChartIcon, X } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList, ResponsiveContainer } from 'recharts';
 import { format, differenceInDays, parseISO } from 'date-fns';
-import { isCancelledClaim } from '@/components/shared/claimOutcome';
+import { getGroupKey, GROUP_STATUSES } from '@/components/shared/claimGrouping';
 
-// A cancelled job is closed and carries no stage or internal status, so it always
-// reports under "Cancelled" rather than falling back to a stage or to "New".
-const reportStatus = (claim) => isCancelledClaim(claim) ? 'Cancelled' : (claim.job_status || 'New');
+// The same status a claim sits under on the Repairs list: journey stage, with the
+// internal status where that drives the group, "On Site" while the vehicle is with
+// the repairer and "Cancelled" once the job is cancelled. Reports used to read the
+// old job_status field, so its statuses never matched the list.
+const reportStatus = (claim) => getGroupKey(claim);
+
+// Statuses in the order the Repairs list shows them; anything else follows.
+const statusOrder = (name) => {
+  const i = GROUP_STATUSES.indexOf(name);
+  return i === -1 ? GROUP_STATUSES.length : i;
+};
+const byStatusOrder = (a, b) => statusOrder(a[0]) - statusOrder(b[0]) || a[0].localeCompare(b[0]);
 
 
 export default function Reports() {
@@ -149,7 +158,9 @@ export default function Reports() {
     };
   }, [filteredClaims, refNameById]);
 
-  const statusChartData = Object.entries(metrics.byStatus).map(([name, value]) => ({ name, value }));
+  const statusChartData = Object.entries(metrics.byStatus)
+    .sort(byStatusOrder)
+    .map(([name, value]) => ({ name, value }));
   const typeChartData = Object.entries(metrics.byType).map(([name, value]) => ({ name, value }));
   const referrerChartData = Object.entries(metrics.byReferrer)
     .sort((a, b) => b[1] - a[1])
@@ -188,7 +199,8 @@ export default function Reports() {
     a.remove();
   };
 
-  const uniqueStatuses = [...new Set(claims.map(reportStatus))];
+  const uniqueStatuses = [...new Set(claims.map(reportStatus))]
+    .sort((a, b) => statusOrder(a) - statusOrder(b) || a.localeCompare(b));
   const uniqueReferrers = Object.values(
     claims.reduce((acc, claim) => {
       if (!claim.referrer_id && !claim.referrer) return acc;
