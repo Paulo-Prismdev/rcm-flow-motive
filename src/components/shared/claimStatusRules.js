@@ -235,3 +235,17 @@ export function withStatusRules(prev, partial) {
   const { patch } = applyStatusRules(prev || {}, { ...(prev || {}), ...partial });
   return { ...partial, ...patch };
 }
+
+/**
+ * For the one-off clean-up: what the rules would set on a claim as it stands,
+ * reading it as though its dates, repairer, estimate and authority had just been
+ * entered (so the journey catches up with its dates and the internal status with
+ * the claim), while its statuses count as already there (so only values that are
+ * behind, retired or on the wrong level are changed).
+ */
+export function cleanupStatusChanges(claim) {
+  const prev = { ...claim };
+  for (const f of [...JOURNEY_DATES, ...PRE_REPAIR_FIELDS]) prev[f] = null;
+  prev.bodyshop_id = claim.bodyshop_id; // not "removed" or "allocated"
+  return applyStatusRules(prev, claim);
+}
