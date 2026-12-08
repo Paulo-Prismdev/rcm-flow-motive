@@ -1,0 +1,218 @@
+import { getClaimOutcome, CANCELLED_OUTCOME, TOTAL_LOSS_OUTCOME } from './claimOutcome';
+import {
+  EXTRA_STATUSES, INTERNAL_PHASES, RETIRED_STATUS_VALUES, SECONDARY_STATUSES, internalPhaseOf,
+  journeyStatusNamesForOutcome,
+} from './claimStatusV2';
+import { claimCopyOnFile, claimInvoiceContext, computeInvoiceSummary, deriveInvoiceStatus } from './invoiceChecklist';
+
+/**
+ * The status rules: the system sets as much of a claim's status as it can from
+ * what is already on the claim, so the three levels never drift or overlap.
+ *
+ *   Journey   moves on from the dates: booked in → on site → repairs complete →
+ *             returned (or salvage collected on a write-off). Forward only.
+ *   Internal  before repair, from the repairer, estimate and authority; after
+ *             repair, from Financials. Intake statuses stay with the handler.
+ *   Extra     clears itself when its issue is resolved, and never repeats the
+ *             internal status.
+ *
+ * A status the person changed in the same save is never overridden. Every
+ * automatic change is returned with its reason, so it can be shown in the history
+ * as set by the system. job_status (the legacy copy of the journey) and
+ * invoice_status (the claim's invoicing summary, read by the timers and chasers)
+ * are kept in step here too.
+ */
+
+const REPAIR_RANK = {
+  'Awaiting BID': 0, 'Booked In': 1, 'On-Site': 2, 'Awaiting Parts': 2.5,
+  'Repairs Complete': 3, 'Returned to Customer': 4, 'Rectification': 5, 'Claim Complete': 6,
+};
+const TOTAL_LOSS_RANK = { 'Total Loss': 0, 'Salvage Collected': 1, 'Claim Complete': 2 };
+const JOURNEY_DATES = ['booking_in_date', 'on_site_date', 'completion_date', 'hand_over_date', 'salvage_collected_date', 'rectification_hand_over_date'];
+const PRE_REPAIR_FIELDS = ['bodyshop_id', 'estimate_completed', 'authority_received', 'final_authority_received', 'supplementary_estimate_completed', 'supplementary_authority_received'];
+const PRE_RANK = { 'Awaiting Estimate': 1, 'Awaiting Authority': 2, 'Authorised': 3, 'Awaiting Sup Authority': 4 };
+const INTAKE = INTERNAL_PHASES.find((p) => p.id === 'intake').statuses;
+const PRE = INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses;
+const BEFORE_REPAIR_EXTRAS = ['Awaiting Recovery', 'Awaiting Images from Client', 'Awaiting Engineer', 'Parts Ordered', 'Parts Delay'];
+
+const blank = (v) => v === null || v === undefined || v === '';
+const val = (v) => (blank(v) ? '' : String(v).trim());
+const changed = (prev, next, field) => JSON.stringify(prev?.[field] ?? null) !== JSON.stringify(next?.[field] ?? null);
+const anyChanged = (prev, next, fields) => fields.some((f) => changed(prev, next, f));
+
+export const isRectificationOpen = (c) => (c?.journey_status || c?.job_status) === 'Rectification' && !c?.rectification_hand_over_date;
+
+/** The vehicle has left the repairer: handed back on a repair, salvage collected on a write-off. */
+export function isReleased(c) {
+  if (!c) return false;
+  if (getClaimOutcome(c) === TOTAL_LOSS_OUTCOME) return !!c.salvage_collected_date;
+  return !!c.hand_over_date && !isRectificationOpen(c);
+}
+
+/** Has the claim any invoicing on file yet (so its invoicing can be read from Financials)? */
+const hasInvoicingData = (c) => !!c?.invoice_sent_date || Object.keys(c?.invoice_tracker?.items || {}).length > 0;
+
+/** The journey stage the dates say a claim has reached. */
+export function journeyFromDates(c) {
+  const outcome = getClaimOutcome(c);
+  if (outcome === TOTAL_LOSS_OUTCOME) return c.salvage_collected_date ? 'Salvage Collected' : 'Total Loss';
+  if (c.hand_over_date) return 'Returned to Customer';
+  if (c.completion_date) return 'Repairs Complete';
+  if (c.on_site_date) return 'On-Site';
+  if (c.booking_in_date) return 'Booked In';
+  return 'Awaiting BID';
+}
+
+/** The internal status before repair, from the repairer, estimate and authority. */
+export function preRepairStatus(c) {
+  const authorised = !!(c.authority_received || c.final_authority_received);
+  const supPending = !!c.supplementary_estimate_completed && !c.supplementary_authority_received;
+  if (authorised) return supPending ? 'Awaiting Sup Authority' : 'Authorised';
+  if (c.estimate_completed) return 'Awaiting Authority';
+  if (c.bodyshop_id) return 'Awaiting Estimate';
+  return 'Waiting Repairer Allocation';
+}
+
+/** The internal status after repair, from Financials. */
+export function postRepairStatus(c) {
+  const copies = claimCopyOnFile(c);
+  const summary = computeInvoiceSummary(c, claimInvoiceContext(c), copies);
+  const repairerInvoice = summary.rows.find(({ item, state }) =>
+    ['final_invoice', 'salvage_invoice_in'].includes(item.key) && !state.notApplicable);
+  if (repairerInvoice && !repairerInvoice.state.date) return 'Awaiting BLD Invoice';
+  const derived = deriveInvoiceStatus(c, copies);
+  if (derived === 'Invoice Paid') return 'File Complete';
+  if (derived === 'Invoiced' || derived === 'Invoice Overdue') return 'Invoiced';
+  return 'Invoice Pending';
+}
+
+/** Is this a value the internal status may hold now? */
+export const isCurrentInternal = (v) => SECONDARY_STATUSES.includes(v);
+export const isCurrentExtra = (v) => EXTRA_STATUSES.includes(v);
+
+/**
+ * The automatic changes for a claim being saved.
+ *   prev  the claim as it was (or {} for a new claim)
+ *   next  the claim as it will be, the person's own changes included
+ * Returns { patch, changes }: the status fields to add to the save, and one
+ * { field, from, to, reason } per automatic change.
+ */
+export function applyStatusRules(prev = {}, next = {}) {
+  const patch = {};
+  const changes = [];
+  const set = (field, to, reason) => {
+    const from = val(next[field]);
+    const target = val(to);
+    if (from === target) return;
+    patch[field] = target || null;
+    next = { ...next, [field]: target || null };
+    changes.push({ field, from, to: target, reason });
+  };
+  const explicit = (field) => changed(prev, next, field) && !(field in patch);
+  const userSet = {
+    journey: changed(prev, next, 'journey_status'),
+    secondary: changed(prev, next, 'secondary_status'),
+    tertiary: changed(prev, next, 'tertiary_status'),
+  };
+
+  const outcome = getClaimOutcome(next);
+
+  // A cancelled job holds its outcome and nothing else.
+  if (outcome === CANCELLED_OUTCOME) {
+    if (next.journey_status) set('journey_status', '', 'Cancelled');
+    if (next.secondary_status) set('secondary_status', '', 'Cancelled');
+    if (next.tertiary_status) set('tertiary_status', '', 'Cancelled');
+    if (next.job_status) set('job_status', '', 'Cancelled');
+    return { patch, changes };
+  }
+
+  // ── Journey ──
+  const journey = val(next.journey_status);
+  const stages = journeyStatusNamesForOutcome(outcome);
+  const rank = outcome === TOTAL_LOSS_OUTCOME ? TOTAL_LOSS_RANK : REPAIR_RANK;
+  if (!userSet.journey) {
+    const target = journeyFromDates(next);
+    const offJourney = journey && !stages.includes(journey);
+    const datesMoved = anyChanged(prev, next, JOURNEY_DATES);
+    const settled = ['Rectification', 'Claim Complete'].includes(journey);
+    if (!journey || offJourney) {
+      set('journey_status', target, journey ? `${journey} is not a stage of this journey` : 'No stage set');
+    } else if (datesMoved && !settled && (rank[target] ?? -1) > (rank[journey] ?? -1)) {
+      set('journey_status', target, 'From the dates on the claim');
+    }
+  }
+  // The legacy copy of the journey, kept in step for older readers.
+  if (val(next.job_status) !== val(next.journey_status)) set('job_status', next.journey_status, 'Kept in step with the journey');
+
+  // ── Internal status ──
+  const secondary = val(next.secondary_status);
+  if (!userSet.secondary && !isRectificationOpen(next)) {
+    const unknown = secondary && !isCurrentInternal(secondary);
+    if (isReleased(next)) {
+      // After repair: read from Financials. A claim with no invoicing on file yet
+      // keeps an invoiced status it was given by hand before tracking began.
+      const keepOld = !hasInvoicingData(next) && ['Invoiced', 'File Complete'].includes(secondary);
+      if (!keepOld) set('secondary_status', postRepairStatus(next), 'From Financials');
+    } else {
+      const target = preRepairStatus(next);
+      const phase = internalPhaseOf(secondary);
+      const fieldsMoved = anyChanged(prev, next, PRE_REPAIR_FIELDS);
+      const repairerRemoved = !!prev.bodyshop_id && !next.bodyshop_id;
+      if (!secondary && !next.bodyshop_id && !next.estimate_completed) {
+        set('secondary_status', 'New', 'New claim');
+      } else if (unknown || phase === 'post_repair') {
+        set('secondary_status', target, unknown ? `${secondary} is no longer an internal status` : 'Vehicle not back yet');
+      } else if (repairerRemoved && PRE.includes(secondary)) {
+        set('secondary_status', 'Waiting Repairer Allocation', 'Repairer removed');
+      } else if (fieldsMoved && target !== 'Waiting Repairer Allocation') {
+        const current = INTAKE.includes(secondary) || !secondary ? 0 : (PRE_RANK[secondary] ?? 0);
+        const supAnswered = secondary === 'Awaiting Sup Authority' && target === 'Authorised';
+        if (PRE_RANK[target] > current || supAnswered) {
+          set('secondary_status', target, target === 'Awaiting Estimate' ? 'Repairer allocated'
+            : target === 'Awaiting Authority' ? 'Estimate received'
+              : target === 'Awaiting Sup Authority' ? 'Supplementary estimate received' : 'Authority received');
+        }
+      }
+    }
+  }
+
+  // ── Extra status ──
+  const tertiary = val(next.tertiary_status);
+  if (tertiary) {
+    const mapped = RETIRED_STATUS_VALUES[tertiary];
+    if (tertiary === val(next.secondary_status)) set('tertiary_status', '', 'Same as the internal status');
+    else if (!userSet.tertiary) {
+      const imagesAdded = (next.image_urls?.length || 0) > (prev.image_urls?.length || 0);
+      if (mapped?.startsWith('extra:')) set('tertiary_status', mapped.slice(6), 'Renamed');
+      else if (!isCurrentExtra(tertiary)) set('tertiary_status', '', `${tertiary} is not an extra status`);
+      else if (['Parts Ordered', 'Parts Delay'].includes(tertiary) && next.all_parts_on_site) set('tertiary_status', '', 'All parts on site');
+      else if (tertiary === 'Awaiting Recovery' && next.on_site_date) set('tertiary_status', '', 'Vehicle on site');
+      else if (tertiary === 'Awaiting Images from Client' && imagesAdded) set('tertiary_status', '', 'Images added');
+      else if (BEFORE_REPAIR_EXTRAS.includes(tertiary) && isReleased(next)) set('tertiary_status', '', 'Vehicle back with the customer');
+    }
+  }
+
+  // ── Invoicing summary (read by the 48-hour timers and the chasers) ──
+  if (hasInvoicingData(next)) {
+    const derived = deriveInvoiceStatus(next);
+    if (derived && val(next.invoice_status) !== derived) {
+      patch.invoice_status = derived;
+      next = { ...next, invoice_status: derived };
+    }
+  }
+
+  return { patch, changes, explicit };
+}
+
+/** True when the system would suggest closing the claim: everything paid, vehicle back. */
+export const suggestClaimComplete = (c) =>
+  !!c && ['Returned to Customer', 'Salvage Collected'].includes(c.journey_status) && c.secondary_status === 'File Complete';
+
+/** A one-line description of the automatic changes, for the claim's history. */
+export function describeAutoChanges(changes = []) {
+  const label = { journey_status: 'Journey', secondary_status: 'Internal status', tertiary_status: 'Extra status' };
+  return changes
+    .filter((c) => label[c.field])
+    .map((c) => `${label[c.field]}: ${c.from || 'none'} → ${c.to || 'none'} (${c.reason})`)
+    .join(' · ');
+}
