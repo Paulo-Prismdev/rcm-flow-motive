@@ -601,6 +601,15 @@
       "format": "date",
       "description": "Salvage Collected - total loss claims only. Written by the Salvage Collected journey stage (as On-Site writes the on-site date). The day the salvage was collected, which puts a total loss claim on the invoicing radar in place of the vehicle's return, and is what its invoice pack is chased from."
     },
+    "repairer_accepted_source": {
+      "type": "string",
+      "enum": ["portal", "manual"],
+      "description": "How the repairer's acceptance was recorded: by the repairer on the portal, or by an internal user on the claim (e.g. confirmed by phone or email)."
+    },
+    "repairer_accepted_by": {
+      "type": "string",
+      "description": "The internal user who recorded the repairer's acceptance (manual only)."
+    },
     "salvage_disposition": {
       "type": "string",
       "enum": [

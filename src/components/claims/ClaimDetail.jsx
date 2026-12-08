@@ -111,6 +111,7 @@ import InsurerContactCard from './InsurerContactCard';
 import { authorisingInsurerName, networkCodePatch, networkCodesOf, findInsurer, useInsurerDirectory, withNetworkCode } from '../shared/insurerDirectory';
 import { generateClaimOverviewPdf } from './claimOverviewPdf';
 import ClaimStatusEditForm from './ClaimStatusEditForm';
+import RepairerAcceptanceBanner from './RepairerAcceptanceBanner';
 import { isUpdateTrackingClosed, computeUpdateStatusFlag, computeClientCommStatusFlag, buildStatusChangeRecord, resetsCaseTimer, resetsClientTimer } from '../shared/claimStatusUpdate';
 import { applyStatusRules, describeAutoChanges } from '../shared/claimStatusRules';
 import { completesClaim, completionBlockers, describeBlockers } from '../shared/keyDates';
@@ -1545,29 +1546,13 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
             <div className="mb-4">
               <ClaimBodyshopAllocateButton claim={claim} onAllocated={(data) => handleUpdate({ ...claim, ...data })} />
             </div>
-            {/* Repairer Acceptance Status Banner */}
-            {claim.bodyshop_id && !claim.repairer_accepted && (
-              <div className="mb-4 p-3 rounded-lg border-2 border-warning bg-warning-bg flex items-center gap-3">
-                <AlertTriangle className="w-5 h-5 text-warning-fg flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-warning-fg">Awaiting Repairer Acceptance</p>
-                  <p className="text-xs text-warning-fg">The bodyshop has not yet confirmed they can handle this repair</p>
-                </div>
-              </div>
-            )}
-            {claim.bodyshop_id && claim.repairer_accepted && (
-              <div className="mb-4 p-3 rounded-lg border-2 border-success bg-success-bg flex items-center gap-3">
-                <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center flex-shrink-0">
-                  <span className="text-white text-xs">✓</span>
-                </div>
-                <div>
-                  <p className="font-medium text-success-fg">Repairer Accepted</p>
-                  <p className="text-xs text-success-fg">
-                    {claim.repairer_accepted_date ? `Accepted on ${format(new Date(claim.repairer_accepted_date), 'dd/MM/yyyy')}` : 'Job confirmed by bodyshop'}
-                  </p>
-                </div>
-              </div>
-            )}
+            {/* Repairer acceptance: from the portal, or recorded here by an internal user */}
+            <RepairerAcceptanceBanner
+              claim={claim}
+              canEdit={canEdit && isInternalUser}
+              currentUser={currentUser}
+              onUpdate={(patch) => handleUpdate({ ...claim, ...patch })}
+            />
             {/* Extended bodyshop information when allocated */}
             {claim.bodyshop_id && (
               <>

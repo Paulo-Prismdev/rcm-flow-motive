@@ -69,6 +69,7 @@ Deno.serve(async (req) => {
         await base44.asServiceRole.entities.Claim.update(claim.id, {
           repairer_accepted: true,
           repairer_accepted_date: day(),
+          repairer_accepted_source: 'portal',
         });
         const latest = await base44.asServiceRole.entities.Claim.get(claim.id);
         await notifyStaff(base44, claim, `Job accepted by ${claim.bodyshop || 'repairer'}${reg}`,

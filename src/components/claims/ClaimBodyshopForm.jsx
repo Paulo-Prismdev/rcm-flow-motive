@@ -59,6 +59,8 @@ export default function ClaimBodyshopForm({ claim, onSave, onCancel }) {
                 bs_instructed: null,
                 repairer_accepted: false,
                 repairer_accepted_date: null,
+                repairer_accepted_source: null,
+                repairer_accepted_by: null,
                 instruction_pdf_url: null,
                 latest_update: `Repairer unallocated by ${currentUser?.full_name || 'Internal User'}. Reason: ${unallocateReason}`,
             });
