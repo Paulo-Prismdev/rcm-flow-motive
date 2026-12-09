@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import StatusChangeFields from "@/components/shared/StatusChangeFields";
 import { CANCELLED_OUTCOME, getClaimOutcome } from "@/components/shared/claimOutcome";
-import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, isClaimFinished, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
+import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
 import { completesClaim, completionBlockers, describeBlockers, countFlagged } from "@/components/shared/keyDates";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
