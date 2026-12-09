@@ -23,7 +23,9 @@ const STATUS_COLORS = {
 export function getGroupKey(c) {
   const journey = c.journey_status || c.job_status;
   if (isCancelledClaim(c)) return 'Cancelled';
-  if (journey === 'Claim Complete') return 'Claim Complete';
+  // Finished work has one group: File Complete. A claim closed at the Claim
+  // Complete journey stage sits there too, so the two never show as separate groups.
+  if (journey === 'Claim Complete') return 'File Complete';
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
   // On site until the vehicle leaves: handed back on a repair, or collected as
@@ -44,7 +46,7 @@ const POST_REPAIR_GROUPS = INTERNAL_PHASES.find((p) => p.id === 'post_repair')?.
 // Group headers in order. Closed groups (Claim Complete, Cancelled) come last.
 // File Complete (every invoice paid and filed) is finished work too, so it sits
 // with the closed claims whether or not the journey has been moved to Claim Complete.
-export const CLOSED_GROUPS = ['File Complete', 'Claim Complete', 'Cancelled'];
+export const CLOSED_GROUPS = ['File Complete', 'Cancelled'];
 export const GROUP_STATUSES = [
   'New',
   'Awaiting BID',
@@ -73,7 +75,7 @@ export function getStatusDot(statusName, statusConfigs) {
   if (statusName === 'On Site') return STATUS_COLORS.cyan;
   if (statusName === 'Cancelled') return STATUS_COLORS.red;
   if (statusName === 'Total Loss') return STATUS_COLORS.orange;
-  if (statusName === 'Claim Complete') return STATUS_COLORS.green;
+  if (statusName === 'File Complete') return STATUS_COLORS.green;
   const cfg = statusConfigs?.find((s) => s.status_name === statusName);
   return STATUS_COLORS[cfg?.color] || STATUS_COLORS[getJourneyColor(statusName)] || '#6b7280';
 }
