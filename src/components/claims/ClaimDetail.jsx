@@ -949,7 +949,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     // Every status change is recorded, marked as made by the person or by the system.
     const statusRecord = buildStatusChangeRecord(claim, updatedData, personChangedStatus ? 'manual' : 'auto');
     if (statusRecord && !options.skipClaimUpdateLog) {
-        const label = { outcome: 'Outcome', journey: 'Journey', secondary: 'Internal status', tertiary: 'Extra status' };
+        const label = { outcome: 'Outcome', journey: 'Customer journey', secondary: 'Internal status', tertiary: 'Extra status' };
         const parts = statusRecord.changed.map((k) => `${label[k]}: "${statusRecord.from[k] || 'None'}" → "${statusRecord.to[k] || 'None'}"`);
         const autoLine = describeAutoChanges(auto.changes);
         if (autoLine) parts.push(`Set automatically: ${autoLine}`);

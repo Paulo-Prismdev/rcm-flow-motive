@@ -17,7 +17,7 @@ import { notify, notifyError, askConfirm } from '@/lib/dialogs';
 
 const FIELD_LABEL = {
   outcome: 'Outcome',
-  journey_status: 'Journey',
+  journey_status: 'Customer journey',
   secondary_status: 'Internal',
   tertiary_status: 'Extra',
   invoice_status: 'Invoice status',

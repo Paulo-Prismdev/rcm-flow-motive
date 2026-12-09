@@ -198,7 +198,7 @@ export default function Reports() {
     .map(([name, value]) => ({ name, value }));
 
   const handleExport = () => {
-    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value (ex VAT)', 'Date received', 'Repair completed', 'Handed back / salvage collected', 'File complete'];
+    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Customer journey status', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value (ex VAT)', 'Date received', 'Repair completed', 'Handed back / salvage collected', 'File complete'];
     const rows = filteredClaims.map(c => [
       c.job_number || '',
       c.client_name || '',

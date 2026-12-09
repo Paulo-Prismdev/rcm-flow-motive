@@ -108,7 +108,7 @@ export function generateClaimOverviewPdf(claim, linkedClient) {
   doc.text(`Claim Type: ${fmtVal(claim.claim_type)}`, margin + 80, y);
   y += 5;
   if (claim.journey_status || claim.job_status) {
-    doc.text(`Journey: ${fmtVal(claim.journey_status || claim.job_status)}`, margin, y);
+    doc.text(`Customer journey status: ${fmtVal(claim.journey_status || claim.job_status)}`, margin, y);
     y += 5;
   }
   if (claim.secondary_status) {

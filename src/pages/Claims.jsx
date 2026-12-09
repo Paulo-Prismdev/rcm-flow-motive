@@ -1155,10 +1155,10 @@ export default function ClaimsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Journey</label>
+              <label className="block text-xs font-medium text-muted-foreground mb-0.5">Customer journey status</label>
               <select value={journeyFilter} onChange={e => setJourneyFilter(e.target.value)}
                 className="w-full px-2 py-1 text-xs bg-card border border-border rounded text-foreground focus:outline-none">
-                <option value="">All journey stages</option>
+                <option value="">All customer journey stages</option>
                 {[...new Set(JOURNEY_STATUSES.map(s => s.name))].map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>

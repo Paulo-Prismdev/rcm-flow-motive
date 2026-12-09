@@ -17,7 +17,7 @@ const CLAIM_FIELDS = [
   { key: 'client_postcode', label: 'Client Postcode' },
   { key: 'make_model', label: 'Vehicle Make/Model' },
   { key: 'vehicle_colour', label: 'Vehicle Colour' },
-  { key: 'journey_status', label: 'Journey Status' },
+  { key: 'journey_status', label: 'Customer Journey Status' },
   { key: 'claim_type', label: 'Claim Type' },
   { key: 'date_received', label: 'Date Received' },
   { key: 'loss_date', label: 'Date of Loss' },

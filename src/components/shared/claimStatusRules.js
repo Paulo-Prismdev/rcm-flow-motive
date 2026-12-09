@@ -270,7 +270,7 @@ export const suggestClaimComplete = (c) =>
 
 /** A one-line description of the automatic changes, for the claim's history. */
 export function describeAutoChanges(changes = []) {
-  const label = { journey_status: 'Journey', secondary_status: 'Internal status', tertiary_status: 'Extra status' };
+  const label = { journey_status: 'Customer journey', secondary_status: 'Internal status', tertiary_status: 'Extra status' };
   return changes
     .filter((c) => label[c.field])
     .map((c) => `${label[c.field]}: ${c.from || 'none'} → ${c.to || 'none'} (${c.reason})`)

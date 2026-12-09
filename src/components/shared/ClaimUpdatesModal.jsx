@@ -473,7 +473,7 @@ export default function ClaimUpdatesModal({ claimId, currentStatus, isOpen, onCl
                             <div className="flex flex-col gap-1 mb-2">
                               {update.status_change.changed.map(k => (
                                 <div key={k} className="flex items-center gap-1.5 flex-wrap text-xs">
-                                  <span className="text-muted-foreground w-[70px] flex-shrink-0">{{ outcome: 'Outcome', journey: 'Journey', secondary: 'Internal', tertiary: 'Additional' }[k] || k}</span>
+                                  <span className="text-muted-foreground w-[110px] flex-shrink-0">{{ outcome: 'Outcome', journey: 'Customer journey', secondary: 'Internal', tertiary: 'Additional' }[k] || k}</span>
                                   <span className="px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground line-through decoration-muted-foreground/50">{update.status_change.from?.[k] || 'None'}</span>
                                   <span className="text-muted-foreground" aria-label="changed to">→</span>
                                   <span className="px-1.5 py-0.5 rounded-md bg-info-bg text-info-fg font-medium">{update.status_change.to?.[k] || 'None'}</span>

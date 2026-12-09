@@ -161,7 +161,7 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
         {outcomeField}
         <div className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2">
           <p className="text-xs text-danger-fg">
-            A cancelled job is closed. It sits in Closed → Cancelled, with no journey stage,
+            A cancelled job is closed. It sits in Closed → Cancelled, with no customer journey stage,
             internal status or key dates — those are cleared when it is saved.
           </p>
         </div>
@@ -174,7 +174,7 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
       {outcomeField}
 
       <div>
-        <label className={labelCls}>Journey Status</label>
+        <label className={labelCls}>Customer Journey Status</label>
         <select value={journeyValue} onChange={(e) => set('journey', e.target.value)} className={selectCls}>
           <option value="">No journey status</option>
           {journeyStages.map((s) => (
