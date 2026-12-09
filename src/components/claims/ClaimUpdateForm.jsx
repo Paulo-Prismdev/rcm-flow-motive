@@ -10,7 +10,7 @@ import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import StatusChangeFields from "@/components/shared/StatusChangeFields";
 import { CANCELLED_OUTCOME, getClaimOutcome } from "@/components/shared/claimOutcome";
 import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTrackingClosed, isClaimFinished, resetsCaseTimer, resetsClientTimer } from "@/components/shared/claimStatusUpdate";
-import { completesClaim, completionBlockers, describeBlockers } from "@/components/shared/keyDates";
+import { completesClaim, completionBlockers, describeBlockers, countFlagged } from "@/components/shared/keyDates";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
 import { getAvailableUpdateTypes } from "@/components/shared/claimTypeLogic";
@@ -91,6 +91,14 @@ export default function ClaimUpdateForm({
 
   const { data: currentUser } = useQuery({ queryKey: ['currentUser'], queryFn: () => base44.auth.me(), staleTime: 5 * 60 * 1000 });
   const { data: allUsers = [] } = useQuery({ queryKey: ['allUsers'], queryFn: () => base44.entities.User.list(), staleTime: 5 * 60 * 1000 });
+  // The claim's updates, to know whether any are flagged (a flagged update stops the file being closed).
+  const { data: claimUpdatesForFlags = [] } = useQuery({
+    queryKey: ['claimUpdates', claimId],
+    queryFn: () => base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500),
+    enabled: !!claimId,
+    staleTime: 30000,
+  });
+  const flaggedCount = countFlagged(claimUpdatesForFlags);
 
   const isReferrer = currentUser?.user_type === 'referrer' || currentUser?.user_type === 'client' || (currentUser?.linked_referrer_id && !currentUser?.user_type?.includes('internal'));
   const canChangeStatus = !isReferrer;
@@ -236,35 +244,25 @@ export default function ClaimUpdateForm({
     if (!isReferrer && newUpdate.update_type !== 'Status Change' && newUpdate.update_type !== 'General Update' && newUpdate.direction && !newUpdate.platform) { setSubmitError('Please select a platform'); return; }
     if (newUpdate.update_type !== 'Status Change' && !newUpdate.description.trim()) { setSubmitError('Please enter a description'); return; }
 
-    // A claim is only completed once every key date it needs is in or marked N/A.
+    // Closing the file (File Complete) needs every key date in or N/A, no flagged
+    // updates and Financials complete. The flags are read fresh here.
     if (newUpdate.update_type === 'Status Change') {
       const after = { ...claim, ...buildStatusChangeClaimUpdate(claim, {
         outcome: newUpdate.new_outcome, journey: newUpdate.new_journey, secondary: newUpdate.new_secondary_status, tertiary: newUpdate.new_tertiary_status,
-        claim_complete_date: newUpdate.new_claim_complete_date,
       }, 'Status Change') };
       if (completesClaim(claim, after)) {
-        const blockers = completionBlockers(after);
+        let flagged = flaggedCount;
+        try {
+          const existing = await base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500);
+          flagged = countFlagged(existing);
+        } catch {
+          // Fall back to the updates already loaded.
+        }
+        const blockers = completionBlockers(after, { flaggedCount: flagged });
         if (blockers.length) {
-          setSubmitError(`This claim can't be completed yet. Still needed: ${describeBlockers(blockers)}. Add them on Key dates, or mark them N/A.`);
+          setSubmitError(`This file can't be marked File Complete yet. Still needed: ${describeBlockers(blockers)}.`);
           return;
         }
-      }
-    }
-
-    // Block true completion (cancelled or invoiced) while a starred/flagged
-    // update exists. Returning the vehicle / total loss does NOT count as
-    // completion here — those still require invoicing, so a status change to
-    // "Returned to Customer" should go through without the block.
-    if (newUpdate.update_type === 'Status Change' && newUpdate.new_journey &&
-        isClaimFinished({ ...claim, journey_status: newUpdate.new_journey, job_status: newUpdate.new_journey, outcome: newUpdate.new_outcome || claim?.outcome, invoice_status: claim?.invoice_status })) {
-      try {
-        const existing = await base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500);
-        if (existing.some(u => u.starred && !u.parent_update_id)) {
-          setSubmitError('This claim has a flagged (starred) update that must be resolved before it can be marked as complete. Please remove the star from the flagged update in the Updates history first.');
-          return;
-        }
-      } catch (err) {
-        // If the check fails, allow the change to proceed
       }
     }
 
@@ -362,6 +360,7 @@ export default function ClaimUpdateForm({
         {!replyToId && newUpdate.update_type === 'Status Change' && canChangeStatus && (
           <StatusChangeFields
             claim={claim}
+            flaggedCount={flaggedCount}
             value={{ outcome: newUpdate.new_outcome, journey: newUpdate.new_journey, secondary: newUpdate.new_secondary_status, tertiary: newUpdate.new_tertiary_status, on_site_date: newUpdate.new_on_site_date, completion_date: newUpdate.new_completion_date, claim_complete_date: newUpdate.new_claim_complete_date, salvage_collected_date: newUpdate.new_salvage_collected_date, hand_over_date: newUpdate.new_hand_over_date }}
             onChange={(v) => setNewUpdate({ ...newUpdate, new_outcome: v.outcome, new_journey: v.journey, new_secondary_status: v.secondary, new_tertiary_status: v.tertiary, new_on_site_date: v.on_site_date || '', new_completion_date: v.completion_date || '', new_claim_complete_date: v.claim_complete_date || '', new_salvage_collected_date: v.salvage_collected_date || '', new_hand_over_date: v.hand_over_date || '' })}
           />
