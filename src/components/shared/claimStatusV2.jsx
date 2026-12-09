@@ -24,15 +24,16 @@ export const REPAIR_JOURNEY_STATUSES = [
   { name: 'Repairs Complete', color: 'green', description: 'The work is finished and the vehicle is ready to go back.' },
   { name: 'Returned to Customer', color: 'green', description: 'The vehicle is back with the customer.' },
   { name: 'Rectification', color: 'orange', description: 'Back in for rectification work on the original repair.' },
-  { name: 'Claim Complete', color: 'green', description: 'Everything closed out: paperwork and invoicing done.' },
 ];
 
 // 1b. The total loss journey — its own short run, never the repair stages.
 export const TOTAL_LOSS_JOURNEY_STATUSES = [
   { name: 'Total Loss', color: 'gray', description: 'Write-off confirmed, with the salvage still to be collected.' },
   { name: 'Salvage Collected', color: 'purple', description: 'The salvage has been taken away. This is the day the job goes on the invoicing radar.' },
-  { name: 'Claim Complete', color: 'green', description: 'Everything closed out: salvage paperwork and invoicing done.' },
 ];
+// A claim is finished with the File Complete internal status, set by hand once
+// everything is done (see keyDates.completionBlockers). The journey stops at the
+// vehicle leaving: Returned to Customer, or Salvage Collected for a write-off.
 
 // Every journey stage, either journey. Use journeyStatusesForOutcome when the
 // list depends on what the claim is.
@@ -64,18 +65,17 @@ const REPAIR_NEXT_STEPS = {
   'On-Site': ['Awaiting Parts', 'Repairs Complete'],
   'Awaiting Parts': ['Repairs Complete'],
   'Repairs Complete': ['Returned to Customer'],
-  'Returned to Customer': ['Claim Complete', 'Rectification'],
-  'Rectification': ['Claim Complete'],
+  'Returned to Customer': ['Rectification'],
+  'Rectification': ['Returned to Customer'],
 };
 
 const TOTAL_LOSS_NEXT_STEPS = {
   'Total Loss': ['Salvage Collected'],
-  'Salvage Collected': ['Claim Complete'],
 };
 
 /**
  * The stage(s) that logically follow the claim's current stage. Empty when the
- * journey has nowhere left to go (Claim Complete), or when the claim is
+ * journey has nowhere left to go, or when the claim is
  * cancelled — there is no next step from a cancelled job.
  */
 export function nextJourneySteps(journey, outcome) {
@@ -116,7 +116,7 @@ export const INTERNAL_PHASES = [
   {
     id: 'post_repair',
     label: 'After repair',
-    hint: 'Set by the system from Financials once the vehicle is back.',
+    hint: 'Set by the system from Financials once the vehicle is back; File Complete is set by hand to close the file.',
     statuses: ['Awaiting BLD Invoice', 'Invoice Pending', 'Invoiced', 'File Complete'],
   },
 ];
@@ -129,7 +129,8 @@ export const AUTO_INTERNAL_STATUSES = [
   'Waiting Repairer Allocation',
   ...INTERNAL_PHASES.find((p) => p.id === 'pre_repair').statuses,
   'In Repair',
-  ...INTERNAL_PHASES.find((p) => p.id === 'post_repair').statuses,
+  // File Complete is never set automatically: it is the handler's sign-off.
+  ...INTERNAL_PHASES.find((p) => p.id === 'post_repair').statuses.filter((n) => n !== 'File Complete'),
 ];
 export const isAutoInternalStatus = (name) => AUTO_INTERNAL_STATUSES.includes(name);
 
@@ -165,8 +166,8 @@ export const INTERNAL_STATUS_DESCRIPTIONS = {
   'In Repair': 'Authorised and on site: the repair is under way. Set automatically from the on-site date and authority; moves to Awaiting Sup Authority if a supplementary estimate comes in.',
   'Awaiting BLD Invoice': 'Vehicle back, waiting on the repairer’s invoice. Set automatically from Financials.',
   'Invoice Pending': 'Repairer’s invoice in, our invoices still to go out. Set automatically from Financials.',
-  'Invoiced': 'All our invoices raised, waiting on payment. Set automatically from Financials.',
-  'File Complete': 'Every invoice paid and filed. Set automatically from Financials.',
+  'Invoiced': 'All our invoices raised (paid or waiting on payment). Set automatically from Financials.',
+  'File Complete': 'The file is finished. Set by hand, only once every key date is in (or N/A), no updates are flagged and Financials is complete.',
   'Awaiting Recovery': 'Waiting for the vehicle to be recovered. Clears itself when the vehicle is on site.',
   'Awaiting Images from Client': 'Waiting on photos from the customer. Clears itself when images are added.',
   'Awaiting Engineer': 'Waiting on an engineer to inspect the vehicle.',
