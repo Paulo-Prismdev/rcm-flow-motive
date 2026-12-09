@@ -10,7 +10,7 @@ import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { getGroupKey, GROUP_STATUSES } from '@/components/shared/claimGrouping';
 import { INTERNAL_PHASES, EXTRA_STATUSES } from '@/components/shared/claimStatusV2';
-import { getClaimOutcome } from '@/components/shared/claimOutcome';
+import { getClaimOutcome, isFileComplete } from '@/components/shared/claimOutcome';
 import { deriveInvoiceStatus, repairNet } from '@/components/shared/invoiceChecklist';
 import { getClaimValue } from '@/components/dashboard/opsDashboardHelpers';
 
@@ -25,6 +25,21 @@ const statusOrder = (name) => {
   const i = GROUP_STATUSES.indexOf(name);
   return i === -1 ? GROUP_STATUSES.length : i;
 };
+// Which date the From / To filter and the monthly chart go by.
+const DATE_FIELDS = [
+  { value: 'received', label: 'Date received' },
+  { value: 'released', label: 'Handed back / salvage collected' },
+  { value: 'complete', label: 'File complete' },
+];
+const dateOf = (claim, field) => {
+  const day = (v) => (v ? String(v).slice(0, 10) : '');
+  if (field === 'released') {
+    return day(getClaimOutcome(claim) === 'Total Loss' ? claim.salvage_collected_date : claim.hand_over_date);
+  }
+  if (field === 'complete') return isFileComplete(claim) ? day(claim.claim_complete_date) : '';
+  return day(claim.date_received || claim.created_date);
+};
+
 const byStatusOrder = (a, b) => statusOrder(a[0]) - statusOrder(b[0]) || a[0].localeCompare(b[0]);
 
 
@@ -32,6 +47,7 @@ export default function Reports() {
   const theme = useThemeColors();
   const COLORS = theme.series;
   const tooltipStyle = { background: theme.surface, border: `1px solid ${theme.grid}`, borderRadius: 8, color: theme.text, fontSize: 12 };
+  const [dateField, setDateField] = useState('received');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [filterClaimType, setFilterClaimType] = useState('all');
@@ -71,13 +87,12 @@ export default function Reports() {
     return claims.filter(claim => {
       if (claim.archived) return false;
       
-      // Same rule as the Claims list's Date Received filter: by the date the claim was
-      // received (falling back to when it was set up), both ends included. Compared as
-      // plain dates — a "To" date used to mean midnight at the start of that day, so
-      // every claim received on it was left out.
-      const received = (claim.date_received || claim.created_date || '').slice(0, 10);
-      if (dateFrom && (!received || received < dateFrom)) return false;
-      if (dateTo && (!received || received > dateTo)) return false;
+      // By the chosen date (received, handed back / salvage collected, or file
+      // complete), both ends included, compared as plain dates. A claim without
+      // that date is left out while a range is set.
+      const when = dateOf(claim, dateField);
+      if (dateFrom && (!when || when < dateFrom)) return false;
+      if (dateTo && (!when || when > dateTo)) return false;
       if (filterClaimType !== 'all' && claim.claim_type !== filterClaimType) return false;
       if (filterStatus !== 'all' && reportStatus(claim) !== filterStatus) return false;
       if (filterInternal !== 'all' && (claim.secondary_status || '') !== filterInternal) return false;
@@ -87,7 +102,7 @@ export default function Reports() {
       
       return true;
     });
-  }, [claims, dateFrom, dateTo, filterClaimType, filterStatus, filterInternal, filterExtra, filterReferrer, filterInsurer, referrerCompanies]);
+  }, [claims, dateField, dateFrom, dateTo, filterClaimType, filterStatus, filterInternal, filterExtra, filterReferrer, filterInsurer, referrerCompanies]);
 
   const metrics = useMemo(() => {
     const total = filteredClaims.length;
@@ -116,18 +131,14 @@ export default function Reports() {
       return acc;
     }, {});
 
-    const completedClaims = filteredClaims.filter(c => 
-      c.completion_date && c.date_received
-    );
-
-    const avgResolutionTime = completedClaims.length > 0
-      ? completedClaims.reduce((sum, claim) => {
-          const days = differenceInDays(
-            new Date(claim.completion_date),
-            new Date(claim.date_received)
-          );
-          return sum + days;
-        }, 0) / completedClaims.length
+    // Completed = File Complete. Time to close = received to the File complete date.
+    const completedClaims = filteredClaims.filter(isFileComplete);
+    const timed = completedClaims.filter((c) => c.claim_complete_date && (c.date_received || c.created_date));
+    const avgResolutionTime = timed.length > 0
+      ? timed.reduce((sum, claim) => sum + Math.max(0, differenceInDays(
+          new Date(claim.claim_complete_date),
+          new Date(claim.date_received || claim.created_date),
+        )), 0) / timed.length
       : 0;
 
     // Repair value: the Final repair cost on Financials (Step 2 · Job figures),
@@ -148,9 +159,9 @@ export default function Reports() {
     }, {});
 
     const claimsByMonth = filteredClaims.reduce((acc, claim) => {
-      const received = claim.date_received || claim.created_date;
-      if (received) {
-        const month = format(new Date(received), 'MMM yyyy');
+      const when = dateOf(claim, dateField);
+      if (when) {
+        const month = format(new Date(when), 'MMM yyyy');
         acc[month] = (acc[month] || 0) + 1;
       }
       return acc;
@@ -168,9 +179,10 @@ export default function Reports() {
       valuedCount,
       invoiceBreakdown,
       claimsByMonth,
-      completedClaims: completedClaims.length
+      completedClaims: completedClaims.length,
+      timedCount: timed.length,
     };
-  }, [filteredClaims, refNameById]);
+  }, [filteredClaims, refNameById, dateField]);
 
   const statusChartData = Object.entries(metrics.byStatus)
     .sort(byStatusOrder)
@@ -186,7 +198,7 @@ export default function Reports() {
     .map(([name, value]) => ({ name, value }));
 
   const handleExport = () => {
-    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value (ex VAT)', 'Created Date', 'Completion Date'];
+    const headers = ['Job Number', 'Client', 'Reg', 'Status', 'Outcome', 'Journey', 'Internal status', 'Extra status', 'Type', 'Referrer', 'Insurer', 'Value (ex VAT)', 'Date received', 'Repair completed', 'Handed back / salvage collected', 'File complete'];
     const rows = filteredClaims.map(c => [
       c.job_number || '',
       c.client_name || '',
@@ -202,6 +214,8 @@ export default function Reports() {
       getClaimValue(c) || '',
       c.created_date ? format(new Date(c.created_date), 'dd/MM/yyyy') : '',
       c.completion_date ? format(new Date(c.completion_date), 'dd/MM/yyyy') : '',
+      dateOf(c, 'released') ? format(new Date(dateOf(c, 'released')), 'dd/MM/yyyy') : '',
+      dateOf(c, 'complete') ? format(new Date(dateOf(c, 'complete')), 'dd/MM/yyyy') : '',
     ]);
     const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const table = `<table border="1"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -231,6 +245,7 @@ export default function Reports() {
   const hasActiveFilters = dateFrom || dateTo || filterClaimType !== 'all' || filterStatus !== 'all' || filterInternal !== 'all' || filterExtra !== 'all' || filterReferrer !== 'all' || filterInsurer !== 'all';
 
   const clearFilters = () => {
+    setDateField('received');
     setDateFrom('');
     setDateTo('');
     setFilterClaimType('all');
@@ -265,7 +280,17 @@ export default function Reports() {
         />
 
         {/* Filters */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-2 lg:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-5 xl:grid-cols-9 gap-2 lg:gap-3">
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Date</label>
+            <select
+              value={dateField}
+              onChange={(e) => setDateField(e.target.value)}
+              className="w-full h-9 rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground"
+            >
+              {DATE_FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+          </div>
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1">From</label>
             <Input
@@ -385,12 +410,12 @@ export default function Reports() {
                 <TrendingUp className="w-4 h-4 lg:w-5 lg:h-5 text-muted-foreground" aria-hidden="true" />
               </div>
               <p className="text-2xl lg:text-3xl font-bold">{metrics.avgResolutionTime.toFixed(1)}</p>
-              <p className="text-xs text-foreground-muted mt-1">days</p>
+              <p className="text-xs text-foreground-muted mt-1">days from received to File Complete{metrics.timedCount ? ` · ${metrics.timedCount} file${metrics.timedCount === 1 ? '' : 's'}` : ''}</p>
             </div>
 
             <div className="rounded-xl border border-border bg-card shadow-card p-4 lg:p-5">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs lg:text-sm text-muted-foreground">Completed</h3>
+                <h3 className="text-xs lg:text-sm text-muted-foreground">File Complete</h3>
                 <TrendingUp className="w-4 h-4 lg:w-5 lg:h-5 text-muted-foreground" aria-hidden="true" />
               </div>
               <p className="text-2xl lg:text-3xl font-bold">{metrics.completedClaims}</p>
@@ -490,7 +515,7 @@ export default function Reports() {
 
           {/* Monthly Trend */}
           <div className="rounded-xl border border-border bg-card shadow-card p-5">
-            <h3 className="text-[15px] font-semibold mb-4">Claims each month</h3>
+            <h3 className="text-[15px] font-semibold mb-4">Claims each month <span className="text-xs font-normal text-muted-foreground">by {DATE_FIELDS.find((f) => f.value === dateField)?.label.toLowerCase()}</span></h3>
             <ResponsiveContainer width="100%" height={300}>
               <LineChart data={monthlyChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
