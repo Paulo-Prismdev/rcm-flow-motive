@@ -145,6 +145,7 @@ export default function ClaimStatusSettings() {
         <div className="space-y-1">
           <p>Each claim has four levels of status, and a name only ever belongs to one of them:</p>
           <p><strong>Outcome</strong> — what kind of claim it has turned out to be. <strong>Journey</strong> — where the vehicle is. <strong>Internal status</strong> — what the office is waiting on (this groups the Repairs list). <strong>Extra status</strong> — a temporary blocker on top.</p>
+          <p><strong>File Complete</strong> closes the file. It is set by hand only, and only once every key date is in (or N/A), no updates are flagged and Financials is complete.</p>
           <p>Statuses marked <Zap className="w-3 h-3 inline" /> are set by the system from the claim (repairer, estimate, authority, key dates and Financials). They only ever move forward, never override a change a handler makes, and show in the history as set automatically.</p>
         </div>
       </div>
@@ -157,7 +158,7 @@ export default function ClaimStatusSettings() {
 
       <div className={card}>
         <h3 className="text-sm font-semibold">Journey <span className="text-xs font-normal text-info-fg"><Zap className="w-3 h-3 inline" /> moves on from the key dates</span></h3>
-        <p className="text-xs text-muted-foreground">Fixed. Booking-in, on-site, completion, hand-over and salvage dates move the journey forward; Rectification and Claim Complete are set by the handler.</p>
+        <p className="text-xs text-muted-foreground">Fixed. Booking-in, on-site, completion, hand-over and salvage dates move the journey forward; Rectification is set by the handler. The journey ends when the vehicle leaves — the file is closed with the File Complete internal status.</p>
         <p className="text-xs font-medium pt-2">Repair</p>
         {fixedList(REPAIR_JOURNEY_STATUSES)}
         <p className="text-xs font-medium pt-2">Total loss</p>
