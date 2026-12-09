@@ -12,10 +12,18 @@
 //   Rectification          its own booking in, completed and handed back
 //
 // A date that does not apply to this job can be marked N/A (held in
-// key_dates_na). A claim cannot be completed (Claim Complete date or journey)
-// while any required date is still blank and not marked N/A.
+// key_dates_na).
+//
+// A claim is finished by setting its internal status to File Complete, by hand.
+// That is refused while (completionBlockers):
+//   - any required key date is blank and not marked N/A
+//   - any update on the claim is flagged (starred)
+//   - Financials is not complete: figures missing, or an invoice still to be
+//     sent, received or paid (with its copy on file)
+// The Claim complete date is stamped when the file is completed.
 
 import { getClaimOutcome, CANCELLED_OUTCOME, TOTAL_LOSS_OUTCOME, POTENTIAL_TOTAL_LOSS_OUTCOME } from './claimOutcome';
+import { computeInvoiceSummary, claimInvoiceContext } from './invoiceChecklist';
 
 export const SALVAGE_AGENT = 'Collected by salvage agent';
 export const SALVAGE_CLIENT = 'Retained by client';
@@ -84,7 +92,7 @@ export function keyDateDefs(claim) {
 
   // Claim
   add('Claim', 'date_received', 'Date received', true, { canNA: false });
-  defs.push({ card: 'Claim', key: 'claim_complete_date', label: 'Claim complete', required: false, canNA: false, kind: 'complete' });
+  defs.push({ card: 'Claim', key: 'claim_complete_date', label: 'File complete', required: false, canNA: false, kind: 'complete' });
   return defs;
 }
 
@@ -93,12 +101,29 @@ const isSatisfied = (claim, def) => {
   return !blank(claim?.[def.key]) || (def.canNA && isKeyDateNA(claim, def.key));
 };
 
+/** What Financials still needs before the file can be completed. */
+export function financialsBlockers(claim) {
+  try {
+    const summary = computeInvoiceSummary(claim, claimInvoiceContext(claim));
+    const out = [];
+    if (summary.missing?.length) {
+      out.push({ key: 'financials_figures', label: `Financials figures missing (${summary.missing.map((m) => m.label).join(', ')})` });
+    }
+    if (summary.outstanding > 0) {
+      out.push({ key: 'financials_invoices', label: `${summary.outstanding} invoice${summary.outstanding === 1 ? '' : 's'} still to be sent, received or paid in Financials` });
+    }
+    return out;
+  } catch {
+    return [{ key: 'financials', label: 'Financials could not be checked' }];
+  }
+}
+
 /**
- * What stops this claim being completed: each required key date that is still
- * blank and not marked N/A, plus an undecided potential total loss.
+ * What stops this claim being completed (set to File Complete).
+ * flaggedCount: how many updates on the claim are flagged (starred), when known.
  * Returns [{ key, label }]; empty when the claim can be completed.
  */
-export function completionBlockers(claim) {
+export function completionBlockers(claim, { flaggedCount = 0 } = {}) {
   const c = claim || {};
   const outcome = getClaimOutcome(c);
   if (outcome === CANCELLED_OUTCOME) return [];
@@ -106,8 +131,13 @@ export function completionBlockers(claim) {
     .filter((d) => d.required && !isSatisfied(c, d))
     .map((d) => ({ key: d.key, label: d.label }));
   if (outcome === POTENTIAL_TOTAL_LOSS_OUTCOME) out.unshift({ key: 'outcome', label: 'Outcome (repair or total loss) still to be decided' });
+  if (flaggedCount > 0) out.push({ key: 'flagged', label: `${flaggedCount} flagged update${flaggedCount === 1 ? '' : 's'} to resolve` });
+  out.push(...financialsBlockers(c));
   return out;
 }
+
+/** How many top-level updates in a list are flagged (starred). */
+export const countFlagged = (updates) => (updates || []).filter((u) => u.starred && !u.parent_update_id).length;
 
 export const canCompleteClaim = (claim) => completionBlockers(claim).length === 0;
 
@@ -118,9 +148,7 @@ export function describeBlockers(blockers) {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** Is this save trying to complete the claim (journey or date), where it was not before? */
+/** Is this save completing the file (moving it to File Complete) where it was not before? */
 export function completesClaim(prev, next) {
-  const was = (prev?.journey_status || prev?.job_status) === 'Claim Complete' || !blank(prev?.claim_complete_date);
-  const now = (next?.journey_status || next?.job_status) === 'Claim Complete' || !blank(next?.claim_complete_date);
-  return now && !was;
+  return next?.secondary_status === 'File Complete' && prev?.secondary_status !== 'File Complete';
 }
