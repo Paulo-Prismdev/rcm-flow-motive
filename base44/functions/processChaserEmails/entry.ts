@@ -16,7 +16,7 @@ function replacePlaceholders(template: string, claim: any): string {
 function isUpdateTrackingClosed(claim: any): boolean {
   if (!claim) return true;
   if (isCancelledClaim(claim) || isTotalLossClaim(claim)) return true;
-  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
+  if (((claim.journey_status || claim.job_status) === 'Claim Complete' || claim.secondary_status === 'File Complete')) return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
 

@@ -1,5 +1,5 @@
 import { EXCEPTION_JOURNEY_STATUSES, journeyStatusNamesForOutcome } from './claimStatusV2';
-import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim } from './claimOutcome';
+import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim, isFileComplete } from './claimOutcome';
 import { withTotalLossMarker } from './totalLoss';
 import { applyStatusRules } from './claimStatusRules';
 
@@ -46,7 +46,7 @@ export function isClosedJourney(journey) {
 }
 
 // 48-hour update tracking (case and client) stops once the claim is invoiced,
-// cancelled, at Claim Complete, or confirmed a total loss: a write-off is only
+// cancelled, File Complete, or confirmed a total loss: a write-off is only
 // waiting on its salvage to be collected and its paperwork, so neither the
 // client nor the repairer needs to keep updating us. A repaired vehicle that is
 // back with the customer is still tracked until invoiced.
@@ -56,19 +56,19 @@ export function isUpdateTrackingClosed(claim) {
   // Rectification journey: tracking stays active until the vehicle is handed
   // back after rectification work (rectification_hand_over_date set).
   if ((claim.journey_status === 'Rectification' || claim.job_status === 'Rectification') && claim.rectification_hand_over_date) return true;
-  // A claim closed at Claim Complete (which needs every key date in) is finished.
-  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
+  // A file closed by hand (File Complete) is finished.
+  if (isFileComplete(claim)) return true;
   if (getClaimOutcome(claim) === 'Total Loss') return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
 
-// Is the claim actually finished (cancelled, invoiced or at Claim Complete)?
+// Is the claim actually finished (cancelled, invoiced or File Complete)?
 // Narrower than isUpdateTrackingClosed: a confirmed total loss stops the timers
 // but is not finished.
 export function isClaimFinished(claim) {
   if (!claim) return false;
   if (isCancelledClaim(claim)) return true;
-  if ((claim.journey_status || claim.job_status) === 'Claim Complete') return true;
+  if (isFileComplete(claim)) return true;
   return ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 }
 
@@ -213,9 +213,6 @@ export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondar
   }
   if (effectiveJourney === 'Returned to Customer') {
     updateData.hand_over_date = hand_over_date || claim?.hand_over_date || today;
-  }
-  if (effectiveJourney === 'Claim Complete') {
-    updateData.claim_complete_date = claim_complete_date || claim?.claim_complete_date || today;
   }
   // Rectification milestone dates are managed in the Key Dates section of the
   // claim record (greyed out until the Rectification journey is applied), so a

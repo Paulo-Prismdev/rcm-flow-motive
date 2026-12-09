@@ -61,7 +61,7 @@ export default async function(req: Request): Promise<Response> {
           const isClosed =
             isCancelledClaim(claim) ||
             isTotalLossClaim(claim) ||
-            journey === 'Claim Complete' ||
+            journey === 'Claim Complete' || claim.secondary_status === 'File Complete' ||
             vehicleGone ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
           if (isClosed) {
@@ -173,7 +173,7 @@ export default async function(req: Request): Promise<Response> {
           if (!latest[0]) continue;
           const isClosed =
             isCancelledClaim(claim) || isTotalLossClaim(claim) ||
-            (claim.journey_status || claim.job_status) === 'Claim Complete' ||
+            ((claim.journey_status || claim.job_status) === 'Claim Complete' || claim.secondary_status === 'File Complete') ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
           const now = new Date(latest[0].created_date);
           const nextDue = new Date(now.getTime() + 48 * 60 * 60 * 1000);
@@ -214,7 +214,7 @@ export default async function(req: Request): Promise<Response> {
 
     const isClosed =
       isCancelledClaim(claim) || isTotalLossClaim(claim) ||
-      (claim.journey_status || claim.job_status) === 'Claim Complete' ||
+      ((claim.journey_status || claim.job_status) === 'Claim Complete' || claim.secondary_status === 'File Complete') ||
       ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
 
     // Use the triggering update's created_date, else fetch the latest

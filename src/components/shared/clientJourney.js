@@ -34,7 +34,7 @@ export function clientJourney(claim) {
 
   if (outcome === 'Total Loss') {
     let index = 1;
-    if (journey === 'Claim Complete' || claim?.claim_complete_date) index = 3;
+    if (claim?.secondary_status === 'File Complete' || journey === 'Claim Complete') index = 3;
     else if (journey === 'Salvage Collected' || claim?.salvage_collected_date) index = 2;
     return { stages: TOTAL_LOSS_STAGES, index, label: TOTAL_LOSS_STAGES[index], held: null, rectification: false, exception: null };
   }
@@ -54,6 +54,8 @@ export function clientJourney(claim) {
     case 'Claim Complete': index = 6; break;
     default: index = 0;
   }
+  // The file closed by hand: the last stage.
+  if (claim?.secondary_status === 'File Complete') index = 6;
 
   let label = REPAIR_STAGES[index];
   if (rectification) label = 'Back in for rectification';

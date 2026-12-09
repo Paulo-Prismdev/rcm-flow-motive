@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
     let claims = await base44.asServiceRole.entities.Claim.filter(filter, '-created_date', 5000);
     if (scope.kind === 'bodyshop' && view === 'pending') {
-      claims = (claims || []).filter((c: any) => !CLOSED.includes(c.outcome) && !c.hand_over_date && !['Returned to Customer', 'Claim Complete'].includes(c.journey_status || c.job_status));
+      claims = (claims || []).filter((c: any) => !CLOSED.includes(c.outcome) && !c.hand_over_date && !['Returned to Customer', 'Claim Complete'].includes(c.journey_status || c.job_status) && c.secondary_status !== 'File Complete');
     }
 
     return Response.json({ claims: (claims || []).map((c: any) => claimForPortal(c, scope.kind)) });

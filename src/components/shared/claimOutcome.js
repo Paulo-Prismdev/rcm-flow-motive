@@ -80,16 +80,19 @@ export const isTotalLossClaim = (claim) => getClaimOutcome(claim) === TOTAL_LOSS
 export const isPotentialTotalLossClaim = (claim) => getClaimOutcome(claim) === POTENTIAL_TOTAL_LOSS_OUTCOME;
 export const isCancelledClaim = (claim) => getClaimOutcome(claim) === CANCELLED_OUTCOME;
 
-const isClosedStage = (claim) => ['Claim Complete', 'Completed'].includes(claim?.journey_status || claim?.job_status);
+/** The file has been closed by hand (File Complete). Claims closed before the
+ *  retired Claim Complete journey stage was merged into File Complete count too. */
+export const isFileComplete = (claim) =>
+  claim?.secondary_status === 'File Complete' || ['Claim Complete', 'Completed'].includes(claim?.journey_status || claim?.job_status);
 
 /** For the repairer's portal: the job is finished on their side once cancelled,
  *  written off, or the vehicle has gone back to the customer. */
 export const isRepairerFinished = (claim) =>
   isCancelledClaim(claim) || isTotalLossClaim(claim) || (!!claim?.hand_over_date && (claim?.journey_status || claim?.job_status) !== 'Rectification')
-  || ['Returned to Customer', 'Claim Complete'].includes(claim?.journey_status || claim?.job_status);
+  || (claim?.journey_status || claim?.job_status) === 'Returned to Customer' || isFileComplete(claim);
 
-/** Whether the claim is finished: cancelled, or closed out at Claim Complete. */
-export const isClaimClosed = (claim) => isCancelledClaim(claim) || isClosedStage(claim);
+/** Whether the claim is finished: cancelled, or File Complete. */
+export const isClaimClosed = (claim) => isCancelledClaim(claim) || isFileComplete(claim);
 
 /**
  * The same question as the lists have always asked - "is this job still one we

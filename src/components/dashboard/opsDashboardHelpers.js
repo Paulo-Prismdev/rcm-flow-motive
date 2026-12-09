@@ -1,5 +1,5 @@
 import { computeUpdateStatusFlag, computeClientCommStatusFlag } from '@/components/shared/claimStatusUpdate';
-import { isCancelledClaim } from '@/components/shared/claimOutcome';
+import { isCancelledClaim, isFileComplete } from '@/components/shared/claimOutcome';
 import { deriveInvoiceStatus, computeInvoiceSummary, claimInvoiceContext } from '@/components/shared/invoiceChecklist';
 
 // A claim's value, always ex VAT: the final repair cost (as on Financials, entered
@@ -14,17 +14,12 @@ export function getClaimValue(claim) {
   return 0;
 }
 
-// Open until it is fully paid: a claim stops counting once it is cancelled, its
-// internal status is File Complete, or Financials shows every invoice paid. A claim
-// closed at Claim Complete with no invoices to raise at all is finished too.
+// Open until the file is closed: a claim stops counting once it is cancelled or
+// marked File Complete (which needs Financials complete, so everything paid).
 export function isOpenClaim(claim) {
   if (claim.archived || claim.draft) return false;
   if (isCancelledClaim(claim)) return false;
-  if (claim.secondary_status === 'File Complete') return false;
-  const invoice = safeInvoiceStatus(claim);
-  if (invoice === 'Invoice Paid') return false;
-  const journey = claim.journey_status || claim.job_status;
-  if (journey === 'Claim Complete' && invoice === 'Not Applicable') return false;
+  if (isFileComplete(claim)) return false;
   return true;
 }
 

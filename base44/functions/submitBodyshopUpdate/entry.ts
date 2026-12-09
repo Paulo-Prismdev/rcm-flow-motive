@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
     // An Incoming update means the case is no longer overdue for an update,
     // so push the next-due time 48h forward and flag Green (or Gray if closed).
     const closed = isCancelledClaim(claim) || isTotalLossClaim(claim) ||
-      (claim.journey_status || claim.job_status) === 'Claim Complete' ||
+      ((claim.journey_status || claim.job_status) === 'Claim Complete' || claim.secondary_status === 'File Complete') ||
       ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
     const now = new Date();
     await base44.asServiceRole.entities.Claim.update(claimId, {

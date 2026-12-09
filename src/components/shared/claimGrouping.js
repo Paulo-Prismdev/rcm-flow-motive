@@ -23,8 +23,8 @@ const STATUS_COLORS = {
 export function getGroupKey(c) {
   const journey = c.journey_status || c.job_status;
   if (isCancelledClaim(c)) return 'Cancelled';
-  // Finished work has one group: File Complete. A claim closed at the Claim
-  // Complete journey stage sits there too, so the two never show as separate groups.
+  // Finished work has one group: File Complete (claims closed at the retired
+  // Claim Complete journey stage sit there too).
   if (journey === 'Claim Complete') return 'File Complete';
   if (journey === 'Rectification') return 'Rectification';
   if (c.secondary_status === 'New') return 'New';
