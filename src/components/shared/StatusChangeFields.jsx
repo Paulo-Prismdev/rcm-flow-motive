@@ -30,12 +30,11 @@ import { completionBlockers, describeBlockers } from './keyDates';
 // picked, but normally move on their own. Settings → Status Management can switch
 // a status off or give it its own description; it cannot add names that would
 // overlap another level.
-export default function StatusChangeFields({ value, onChange, claim }) {
+export default function StatusChangeFields({ value, onChange, claim, flaggedCount = 0 }) {
   const { claimStatuses } = useStatusConfigs();
   const today = new Date().toISOString().split('T')[0];
   const onSiteDate = value?.on_site_date || claim?.on_site_date || today;
   const completionDate = value?.completion_date || claim?.completion_date || today;
-  const claimCompleteDate = value?.claim_complete_date || claim?.claim_complete_date || today;
   const handOverDate = value?.hand_over_date || claim?.hand_over_date || today;
   const salvageDate = value?.salvage_collected_date || claim?.salvage_collected_date || today;
 
@@ -58,9 +57,10 @@ export default function StatusChangeFields({ value, onChange, claim }) {
     configured.find(s => s.status_name === name)?.description || getInternalStatusDescription(name);
 
   const outcome = value?.outcome || getClaimOutcome(claim);
-  // Claim Complete is offered only once every key date is in or marked N/A.
-  const alreadyComplete = (claim?.journey_status || claim?.job_status) === 'Claim Complete';
-  const blockers = alreadyComplete ? [] : completionBlockers({ ...claim, outcome });
+  // File Complete (closing the file) is offered only once every key date is in or
+  // N/A, no update is flagged and Financials is complete.
+  const alreadyComplete = claim?.secondary_status === 'File Complete';
+  const blockers = alreadyComplete ? [] : completionBlockers({ ...claim, outcome }, { flaggedCount });
   const completeBlocked = blockers.length > 0;
   const isCancelled = outcome === CANCELLED_OUTCOME;
   const journeyStages = journeyStatusesForOutcome(outcome);
@@ -90,7 +90,6 @@ export default function StatusChangeFields({ value, onChange, claim }) {
       }
       next.on_site_date = '';
       next.completion_date = '';
-      next.claim_complete_date = '';
       next.hand_over_date = '';
       next.salvage_collected_date = '';
     }
@@ -112,23 +111,15 @@ export default function StatusChangeFields({ value, onChange, claim }) {
         next.hand_over_date = handOverDate;
         next.on_site_date = '';
         next.completion_date = '';
-        next.claim_complete_date = '';
         next.salvage_collected_date = '';
       } else if (v === 'Salvage Collected') {
         next.salvage_collected_date = salvageDate;
         next.on_site_date = '';
         next.completion_date = '';
         next.hand_over_date = '';
-      } else if (v === 'Claim Complete') {
-        next.claim_complete_date = claimCompleteDate;
-        next.on_site_date = '';
-        next.completion_date = '';
-        next.hand_over_date = '';
-        next.salvage_collected_date = '';
       } else {
         next.on_site_date = '';
         next.completion_date = '';
-        next.claim_complete_date = '';
         next.hand_over_date = '';
         next.salvage_collected_date = '';
       }
@@ -150,7 +141,6 @@ export default function StatusChangeFields({ value, onChange, claim }) {
   const showOnSiteDate = journeyValue === 'On-Site';
   const showCompletionDate = journeyValue === 'Repairs Complete';
   const showHandOverDate = journeyValue === 'Returned to Customer';
-  const showClaimCompleteDate = journeyValue === 'Claim Complete';
   const showSalvageDate = journeyValue === 'Salvage Collected';
 
   const outcomeField = (
@@ -188,9 +178,7 @@ export default function StatusChangeFields({ value, onChange, claim }) {
         <select value={journeyValue} onChange={(e) => set('journey', e.target.value)} className={selectCls}>
           <option value="">No journey status</option>
           {journeyStages.map((s) => (
-            <option key={s.name} value={s.name} disabled={s.name === 'Claim Complete' && completeBlocked}>
-              {s.name}{s.name === 'Claim Complete' && completeBlocked ? ' (key dates outstanding)' : ''}
-            </option>
+            <option key={s.name} value={s.name}>{s.name}</option>
           ))}
           {/* A stage left over from the other journey (e.g. a salvage stage on a
               claim that is being switched back to a repair) stays visible so it
@@ -200,13 +188,11 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           )}
         </select>
         {journeyLabelFor(journeyValue) && <p className={hintCls}>{journeyLabelFor(journeyValue)}</p>}
-        {completeBlocked && ['Returned to Customer', 'Salvage Collected', 'Rectification'].includes(journeyValue) && (
-          <p className="text-xs text-warning-fg mt-1">Can't be completed yet — still needed: {describeBlockers(blockers)} (Key dates).</p>
-        )}
+
         {nextSteps.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap mt-2">
             <span className="text-xs text-muted-foreground">Next step:</span>
-            {nextSteps.filter((step) => !(step === 'Claim Complete' && completeBlocked)).map((step, i) => (
+            {nextSteps.map((step, i) => (
               <button
                 key={step}
                 type="button"
@@ -253,13 +239,6 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           <p className={hintCls}>The day the salvage was collected — this is what the job's invoicing is chased from.</p>
         </div>
       )}
-      {showClaimCompleteDate && (
-        <div>
-          <label className={labelCls}>Claim Complete Date</label>
-          <input type="date" value={claimCompleteDate} onChange={(e) => onChange({ ...value, claim_complete_date: e.target.value })} className={selectCls} />
-          <p className={hintCls}>Claim fully closed — recorded in Key Dates as the claim complete date.</p>
-        </div>
-      )}
 
       <div>
         <label className={labelCls}>Internal status (groups the claim on the Repairs list)</label>
@@ -269,7 +248,9 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           {INTERNAL_PHASES.map(phase => (
             <optgroup key={phase.id} label={phase.label}>
               {phase.statuses.filter(n => offered(n, currentSecondary)).map(n => (
-                <option key={n} value={n}>{suggested.includes(n) ? '★ ' : ''}{n}{autoTag(n)}</option>
+                <option key={n} value={n} disabled={n === 'File Complete' && completeBlocked}>
+                  {suggested.includes(n) ? '★ ' : ''}{n}{autoTag(n)}{n === 'File Complete' && completeBlocked ? ' (not ready to close)' : ''}
+                </option>
               ))}
             </optgroup>
           ))}
@@ -278,6 +259,9 @@ export default function StatusChangeFields({ value, onChange, claim }) {
           {currentSecondary ? describe(currentSecondary) : ''}
           {currentSecondary && isAutoInternalStatus(currentSecondary) ? ' Set automatically from the claim — you only need to change it to correct it.' : ''}
         </p>
+        {completeBlocked && ['Returned to Customer', 'Salvage Collected'].includes(journeyValue) && (
+          <p className="text-xs text-warning-fg mt-1">Not ready to mark File Complete — still needed: {describeBlockers(blockers)}.</p>
+        )}
       </div>
 
       <div>
