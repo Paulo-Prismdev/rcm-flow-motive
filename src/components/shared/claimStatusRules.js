@@ -25,9 +25,9 @@ import { claimCopyOnFile, claimInvoiceContext, computeInvoiceSummary, deriveInvo
 
 const REPAIR_RANK = {
   'Awaiting BID': 0, 'Booked In': 1, 'On-Site': 2, 'Awaiting Parts': 2.5,
-  'Repairs Complete': 3, 'Returned to Customer': 4, 'Rectification': 5, 'Claim Complete': 6,
+  'Repairs Complete': 3, 'Returned to Customer': 4, 'Rectification': 5,
 };
-const TOTAL_LOSS_RANK = { 'Total Loss': 0, 'Salvage Collected': 1, 'Claim Complete': 2 };
+const TOTAL_LOSS_RANK = { 'Total Loss': 0, 'Salvage Collected': 1 };
 const JOURNEY_DATES = ['booking_in_date', 'on_site_date', 'completion_date', 'hand_over_date', 'salvage_collected_date', 'rectification_hand_over_date'];
 const PRE_REPAIR_FIELDS = ['bodyshop_id', 'estimate_completed', 'authority_received', 'final_authority_received', 'supplementary_estimate_completed', 'supplementary_authority_received', 'on_site_date'];
 const PRE_RANK = { 'Awaiting Estimate': 1, 'Awaiting Authority': 2, 'Authorised': 3, 'Awaiting Sup Authority': 4, 'In Repair': 5 };
@@ -86,8 +86,9 @@ export function postRepairStatus(c) {
     ['final_invoice', 'salvage_invoice_in'].includes(item.key) && !state.notApplicable);
   if (repairerInvoice && !repairerInvoice.state.date) return 'Awaiting BLD Invoice';
   const derived = deriveInvoiceStatus(c, copies);
-  if (derived === 'Invoice Paid') return 'File Complete';
-  if (derived === 'Invoiced' || derived === 'Invoice Overdue') return 'Invoiced';
+  // Everything raised (paid or not) reads Invoiced: File Complete is never set by
+  // the system, only by the handler closing the file.
+  if (['Invoice Paid', 'Invoiced', 'Invoice Overdue'].includes(derived)) return 'Invoiced';
   return 'Invoice Pending';
 }
 
@@ -138,6 +139,13 @@ export function applyStatusRules(prev = {}, next = {}) {
     return { patch, changes };
   }
 
+  // The retired Claim Complete journey stage: the file is File Complete, and the
+  // journey goes back to where the vehicle is (worked out from the dates below).
+  if (val(next.journey_status) === 'Claim Complete') {
+    if (val(next.secondary_status) !== 'File Complete') set('secondary_status', 'File Complete', 'Claim Complete is now File Complete');
+    set('journey_status', journeyFromDates(next), 'Claim Complete is no longer a journey stage');
+  }
+
   // ── Journey ──
   const journey = val(next.journey_status);
   const stages = journeyStatusNamesForOutcome(outcome);
@@ -148,7 +156,7 @@ export function applyStatusRules(prev = {}, next = {}) {
   if (offJourney || !userSet.journey) {
     const target = journeyFromDates(next);
     const datesMoved = anyChanged(prev, next, JOURNEY_DATES);
-    const settled = ['Rectification', 'Claim Complete'].includes(journey);
+    const settled = journey === 'Rectification';
     if (!journey || offJourney) {
       set('journey_status', target, journey ? `${journey} is not a stage of this journey` : 'No stage set');
     } else if (datesMoved && !settled && (rank[target] ?? -1) > (rank[journey] ?? -1)) {
@@ -175,9 +183,8 @@ export function applyStatusRules(prev = {}, next = {}) {
   const unknown = secondary && !isCurrentInternal(secondary);
   const movedAcross = !!typed && !secondary;
   // A status swapped across is the handler's own choice: it is kept as it is.
-  // A claim closed at Claim Complete with no hand-over (or salvage) date is not
-  // second-guessed: the clean-up lists it so the date can be added.
-  const closedWithoutDate = val(next.journey_status) === 'Claim Complete' && !isReleased(next);
+  // A file closed by hand (File Complete) is never moved by the system.
+  const closedWithoutDate = val(next.secondary_status) === 'File Complete';
   // Back in for rectification: an old or unknown internal status reads as In Repair.
   if (isRectificationOpen(next) && unknown) set('secondary_status', 'In Repair', 'Back in for rectification');
   if ((!userSet.secondary || unknown || movedAcross) && !swapped && !closedWithoutDate && !isRectificationOpen(next)) {
@@ -244,12 +251,22 @@ export function applyStatusRules(prev = {}, next = {}) {
     }
   }
 
+  // The File complete date: stamped when the file is closed, cleared if reopened.
+  const fileComplete = val(next.secondary_status) === 'File Complete';
+  if (fileComplete && !next.claim_complete_date) {
+    patch.claim_complete_date = new Date().toISOString().slice(0, 10);
+    next = { ...next, claim_complete_date: patch.claim_complete_date };
+  } else if (!fileComplete && next.claim_complete_date && prev.secondary_status === 'File Complete') {
+    patch.claim_complete_date = null;
+    next = { ...next, claim_complete_date: null };
+  }
+
   return { patch, changes };
 }
 
-/** True when the system would suggest closing the claim: everything paid, vehicle back. */
+/** True when the file looks ready to close: vehicle back and every invoice raised. */
 export const suggestClaimComplete = (c) =>
-  !!c && ['Returned to Customer', 'Salvage Collected'].includes(c.journey_status) && c.secondary_status === 'File Complete';
+  !!c && isReleased(c) && c.secondary_status === 'Invoiced';
 
 /** A one-line description of the automatic changes, for the claim's history. */
 export function describeAutoChanges(changes = []) {
@@ -310,7 +327,7 @@ export function cleanupStatusChanges(claim) {
   const flag = !isReleased(after) && getClaimOutcome(after) !== CANCELLED_OUTCOME
     ? (internalPhaseOf(val(after.secondary_status)) === 'post_repair'
       ? `Internal status is "${after.secondary_status}" but there is no ${missingDate} date`
-      : ['Claim Complete', 'Returned to Customer'].includes(journeyNow)
+      : journeyNow === 'Returned to Customer'
         ? `Journey is "${journeyNow}" but there is no ${missingDate} date`
         : null)
     : null;
