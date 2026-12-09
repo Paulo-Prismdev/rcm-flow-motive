@@ -1538,7 +1538,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
         );
 
       case 'dates':
-        return <ClaimFieldsSection title="Key dates" icon={Calendar} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={datesCards(claim)} />;
+        return <ClaimFieldsSection title="Key dates" icon={Calendar} claim={claim} onUpdate={handleUpdate} canEdit={canEdit} cards={datesCards(claim, { flaggedCount: countFlagged(claimUpdates) })} />;
 
       case 'bodyshop':
         return (

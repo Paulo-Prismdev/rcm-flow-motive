@@ -137,9 +137,9 @@ export const insuranceCards = (claim, { ExcessForm }) => {
   ];
 };
 
-export const datesCards = (claim) => {
+export const datesCards = (claim, { flaggedCount = 0 } = {}) => {
   const defs = keyDateDefs(claim);
-  const blockers = completionBlockers(claim);
+  const blockers = completionBlockers(claim, { flaggedCount });
   const field = (def) => {
     if (def.kind === 'salvage') {
       return {
@@ -148,12 +148,13 @@ export const datesCards = (claim) => {
       };
     }
     if (def.kind === 'complete') {
-      const done = !!claim.claim_complete_date;
+      // Stamped when the file is marked File Complete (Updates & status), never typed.
+      const done = claim.secondary_status === 'File Complete';
       return {
-        key: 'claim_complete_date', label: def.label, type: 'date', optional: true,
-        // A claim is completed only once every date above is in or marked N/A.
-        readOnly: !done && blockers.length > 0,
-        hint: !done && blockers.length ? `Still needed first: ${describeBlockers(blockers)}` : undefined,
+        key: 'claim_complete_date', label: def.label, type: 'date', optional: true, readOnly: true,
+        hint: done ? undefined
+          : blockers.length ? `Before File Complete: ${describeBlockers(blockers)}`
+            : 'Ready to close — set File Complete in Updates & status',
       };
     }
     return {
