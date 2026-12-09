@@ -212,7 +212,7 @@ export default function Reports() {
       c.referrer || '',
       c.insurer || '',
       getClaimValue(c) || '',
-      c.created_date ? format(new Date(c.created_date), 'dd/MM/yyyy') : '',
+      dateOf(c, 'received') ? format(new Date(dateOf(c, 'received')), 'dd/MM/yyyy') : '',
       c.completion_date ? format(new Date(c.completion_date), 'dd/MM/yyyy') : '',
       dateOf(c, 'released') ? format(new Date(dateOf(c, 'released')), 'dd/MM/yyyy') : '',
       dateOf(c, 'complete') ? format(new Date(dateOf(c, 'complete')), 'dd/MM/yyyy') : '',
