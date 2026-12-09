@@ -34,6 +34,9 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
   const { claimStatuses } = useStatusConfigs();
   const today = new Date().toISOString().split('T')[0];
   const onSiteDate = value?.on_site_date || claim?.on_site_date || today;
+  const bookingDate = value?.booking_in_date || claim?.booking_in_date || today;
+  const rectBookingDate = value?.rectification_booking_in_date || claim?.rectification_booking_in_date || today;
+  const totalLossDate = value?.total_loss_marked_date || claim?.total_loss_marked_date || today;
   const completionDate = value?.completion_date || claim?.completion_date || today;
   const handOverDate = value?.hand_over_date || claim?.hand_over_date || today;
   const salvageDate = value?.salvage_collected_date || claim?.salvage_collected_date || today;
@@ -97,6 +100,9 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
     // Entering a stage that owns a date records that date; moving on clears the
     // ones that belong to another stage.
     if (field === 'journey') {
+      next.booking_in_date = v === 'Booked In' ? bookingDate : '';
+      next.rectification_booking_in_date = v === 'Rectification' ? rectBookingDate : '';
+      next.total_loss_marked_date = v === 'Total Loss' ? totalLossDate : '';
       if (v === 'On-Site') {
         next.on_site_date = onSiteDate;
         next.completion_date = '';
@@ -139,6 +145,9 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
   const knownInternal = INTERNAL_PHASES.some(p => p.statuses.includes(currentSecondary));
 
   const showOnSiteDate = journeyValue === 'On-Site';
+  const showBookingDate = journeyValue === 'Booked In';
+  const showRectBookingDate = journeyValue === 'Rectification';
+  const showTotalLossDate = journeyValue === 'Total Loss';
   const showCompletionDate = journeyValue === 'Repairs Complete';
   const showHandOverDate = journeyValue === 'Returned to Customer';
   const showSalvageDate = journeyValue === 'Salvage Collected';
@@ -211,6 +220,27 @@ export default function StatusChangeFields({ value, onChange, claim, flaggedCoun
         )}
       </div>
 
+      {showBookingDate && (
+        <div>
+          <label className={labelCls}>Booking-In Date</label>
+          <input type="date" value={bookingDate} onChange={(e) => onChange({ ...value, booking_in_date: e.target.value })} className={selectCls} />
+          <p className={hintCls}>The date the vehicle is booked in with the repairer — recorded in Key Dates as Booking in (BID).</p>
+        </div>
+      )}
+      {showTotalLossDate && (
+        <div>
+          <label className={labelCls}>Total Loss Confirmed Date</label>
+          <input type="date" value={totalLossDate} onChange={(e) => onChange({ ...value, total_loss_marked_date: e.target.value })} className={selectCls} />
+          <p className={hintCls}>The day the write-off was confirmed — recorded in Key Dates.</p>
+        </div>
+      )}
+      {showRectBookingDate && (
+        <div>
+          <label className={labelCls}>Rectification Booking-In Date</label>
+          <input type="date" value={rectBookingDate} onChange={(e) => onChange({ ...value, rectification_booking_in_date: e.target.value })} className={selectCls} />
+          <p className={hintCls}>When the vehicle goes back in for rectification — recorded in Key Dates.</p>
+        </div>
+      )}
       {showOnSiteDate && (
         <div>
           <label className={labelCls}>On-Site Date</label>
