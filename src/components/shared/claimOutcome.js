@@ -27,7 +27,7 @@ export const OUTCOMES = [
   {
     value: REPAIR_OUTCOME,
     color: 'blue',
-    description: 'The vehicle is being repaired: the claim follows the normal journey through to Claim Complete.',
+    description: 'The vehicle is being repaired: the claim follows the repair journey until it is back with the customer, then is closed as File Complete.',
   },
   {
     value: POTENTIAL_TOTAL_LOSS_OUTCOME,
@@ -37,7 +37,7 @@ export const OUTCOMES = [
   {
     value: TOTAL_LOSS_OUTCOME,
     color: 'gray',
-    description: 'A write-off: its own journey (Total Loss, then Salvage Collected, then Claim Complete), with the salvage paperwork in place of the repair invoices.',
+    description: 'A write-off: its own journey (Total Loss, then Salvage Collected), closed as File Complete, with the salvage paperwork in place of the repair invoices.',
   },
   {
     value: CANCELLED_OUTCOME,
