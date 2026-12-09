@@ -1128,7 +1128,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
       // completion_date, etc.) so the optimistic full-object save below does
       // not overwrite them with stale values from the old claim prop.
       if (dates) {
-        ['on_site_date', 'completion_date', 'claim_complete_date', 'salvage_collected_date', 'hand_over_date'].forEach((k) => {
+        ['on_site_date', 'booking_in_date', 'rectification_booking_in_date', 'total_loss_marked_date', 'completion_date', 'claim_complete_date', 'salvage_collected_date', 'hand_over_date'].forEach((k) => {
           if (dates[k]) {
             dbUpdate[k] = dates[k];
             localClaim[k] = dates[k];

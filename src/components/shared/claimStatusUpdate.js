@@ -151,7 +151,7 @@ export function computeClientCommStatusFlag(claim) {
 // journey / secondary / tertiary are the v2 single-select values from the form.
 // job_status is kept in sync with journey so legacy readers (closed detection,
 // existing reports) keep working during the v2 transition.
-export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondary, tertiary, on_site_date, hand_over_date, completion_date, claim_complete_date, salvage_collected_date, rectification_booking_in_date, rectification_completion_date, rectification_hand_over_date }, updateType) {
+export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondary, tertiary, booking_in_date, total_loss_marked_date, on_site_date, hand_over_date, completion_date, claim_complete_date, salvage_collected_date, rectification_booking_in_date, rectification_completion_date, rectification_hand_over_date }, updateType) {
   const updateData = {};
   if (updateType !== 'Status Change') return updateData;
 
@@ -199,6 +199,17 @@ export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondar
   // "On-Site" sets the on-site date (clearing any prior hand-over — the vehicle
   // is back on site). "Repairs Complete" sets the completion date; "Returned to
   // Customer" sets the hand-over date. Each milestone only writes its own date.
+  // Each stage that owns a date records it: the date picked in the form, else the
+  // one already on the claim, else today.
+  if (effectiveJourney === 'Booked In') {
+    updateData.booking_in_date = booking_in_date || claim?.booking_in_date || today;
+  }
+  if (effectiveJourney === 'Total Loss' && total_loss_marked_date) {
+    updateData.total_loss_marked_date = total_loss_marked_date;
+  }
+  if (effectiveJourney === 'Rectification') {
+    updateData.rectification_booking_in_date = rectification_booking_in_date || claim?.rectification_booking_in_date || today;
+  }
   if (effectiveJourney === 'On-Site') {
     updateData.on_site_date = on_site_date || claim?.on_site_date || today;
     updateData.hand_over_date = null;

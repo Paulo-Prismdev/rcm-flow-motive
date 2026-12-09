@@ -36,7 +36,7 @@ export function withTotalLossMarker(claim, patch = {}) {
   const isTotalLoss = getClaimOutcome(next) === TOTAL_LOSS_OUTCOME;
   if (isTotalLoss) {
     if (claim?.total_loss_marked_date) return patch;
-    return { ...patch, total_loss_marked_date: new Date().toISOString().split('T')[0] };
+    return { ...patch, total_loss_marked_date: patch.total_loss_marked_date || new Date().toISOString().split('T')[0] };
   }
   if (claim?.total_loss_marked_date) return { ...patch, total_loss_marked_date: null };
   return patch;

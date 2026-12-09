@@ -53,6 +53,9 @@ export default function ClaimUpdateForm({
     new_secondary_status: baseSecondary,
     new_tertiary_status: baseTertiary,
     new_on_site_date: '',
+    new_booking_in_date: '',
+    new_rectification_booking_in_date: '',
+    new_total_loss_marked_date: '',
     new_completion_date: '',
     new_claim_complete_date: '',
     new_salvage_collected_date: '',
@@ -123,7 +126,7 @@ export default function ClaimUpdateForm({
       if (updateData.update_type === 'Status Change') {
         const claimUpdate = buildStatusChangeClaimUpdate(claim, {
           outcome: updateData.new_outcome, journey: updateData.new_journey, secondary: updateData.new_secondary_status, tertiary: updateData.new_tertiary_status,
-          on_site_date: updateData.new_on_site_date, completion_date: updateData.new_completion_date, claim_complete_date: updateData.new_claim_complete_date, salvage_collected_date: updateData.new_salvage_collected_date, hand_over_date: updateData.new_hand_over_date
+          on_site_date: updateData.new_on_site_date, booking_in_date: updateData.new_booking_in_date, rectification_booking_in_date: updateData.new_rectification_booking_in_date, total_loss_marked_date: updateData.new_total_loss_marked_date, completion_date: updateData.new_completion_date, claim_complete_date: updateData.new_claim_complete_date, salvage_collected_date: updateData.new_salvage_collected_date, hand_over_date: updateData.new_hand_over_date
         }, updateData.update_type);
         // Taken before the claim is written, so `from` is what the claim held.
         const statusRecord = buildStatusChangeRecord(claim, claimUpdate);
@@ -187,6 +190,9 @@ export default function ClaimUpdateForm({
       if (onUpdateCreated) onUpdateCreated(newUpdate.new_journey || null, newUpdate.new_secondary_status || null, newUpdate.new_tertiary_status || null, newUpdate.update_type, newUpdate.direction, {
         outcome: newUpdate.new_outcome || null,
         on_site_date: newUpdate.new_on_site_date || null,
+        booking_in_date: newUpdate.new_booking_in_date || null,
+        rectification_booking_in_date: newUpdate.new_rectification_booking_in_date || null,
+        total_loss_marked_date: newUpdate.new_total_loss_marked_date || null,
         completion_date: newUpdate.new_completion_date || null,
         claim_complete_date: newUpdate.new_claim_complete_date || null,
         salvage_collected_date: newUpdate.new_salvage_collected_date || null,
@@ -198,7 +204,7 @@ export default function ClaimUpdateForm({
   });
 
   const resetForm = () => {
-    setNewUpdate({ update_type: defaultUpdateType || 'Other', direction: replyToId ? 'Outgoing' : '', platform: '', description: '', next_steps: '', due_date_for_next_action: '', new_outcome: claimOutcome, new_journey: baseJourney, new_secondary_status: baseSecondary, new_tertiary_status: baseTertiary, new_on_site_date: '', new_completion_date: '', new_claim_complete_date: '', new_salvage_collected_date: '', new_hand_over_date: '' });
+    setNewUpdate({ update_type: defaultUpdateType || 'Other', direction: replyToId ? 'Outgoing' : '', platform: '', description: '', next_steps: '', due_date_for_next_action: '', new_outcome: claimOutcome, new_journey: baseJourney, new_secondary_status: baseSecondary, new_tertiary_status: baseTertiary, new_on_site_date: '', new_booking_in_date: '', new_rectification_booking_in_date: '', new_total_loss_marked_date: '', new_completion_date: '', new_claim_complete_date: '', new_salvage_collected_date: '', new_hand_over_date: '' });
     setSendEmail(false); setSelectedEmails([]); setTaggedUsers([]); setSubmitError(''); setShowFollowUp(false); setSelectedContacts([]);
     if (onCancel) onCancel();
   };
@@ -289,8 +295,8 @@ export default function ClaimUpdateForm({
       finalDescription = `${finalDescription}\n\n[Emailed to: ${selectedEmails.join(', ')}]`;
     }
 
-    const { new_outcome, new_journey, new_secondary_status, new_tertiary_status, new_on_site_date, new_completion_date, new_claim_complete_date, new_salvage_collected_date, new_hand_over_date, ...updateDataToSave } = newUpdate;
-    createUpdateMutation.mutate({ ...updateDataToSave, description: finalDescription, contacted_party_name: contactedPartyName, contacted_party_detail: contactedPartyDetail, tagged_user_ids: taggedUsers, new_outcome, new_journey, new_secondary_status, new_tertiary_status, new_on_site_date, new_completion_date, new_claim_complete_date, new_salvage_collected_date, new_hand_over_date, ...(replyToId && { parent_update_id: replyToId }) });
+    const { new_outcome, new_journey, new_secondary_status, new_tertiary_status, new_on_site_date, new_booking_in_date, new_rectification_booking_in_date, new_total_loss_marked_date, new_completion_date, new_claim_complete_date, new_salvage_collected_date, new_hand_over_date, ...updateDataToSave } = newUpdate;
+    createUpdateMutation.mutate({ ...updateDataToSave, description: finalDescription, contacted_party_name: contactedPartyName, contacted_party_detail: contactedPartyDetail, tagged_user_ids: taggedUsers, new_outcome, new_journey, new_secondary_status, new_tertiary_status, new_on_site_date, new_booking_in_date, new_rectification_booking_in_date, new_total_loss_marked_date, new_completion_date, new_claim_complete_date, new_salvage_collected_date, new_hand_over_date, ...(replyToId && { parent_update_id: replyToId }) });
   };
 
   const getAvailableEmails = () => {
@@ -361,8 +367,8 @@ export default function ClaimUpdateForm({
           <StatusChangeFields
             claim={claim}
             flaggedCount={flaggedCount}
-            value={{ outcome: newUpdate.new_outcome, journey: newUpdate.new_journey, secondary: newUpdate.new_secondary_status, tertiary: newUpdate.new_tertiary_status, on_site_date: newUpdate.new_on_site_date, completion_date: newUpdate.new_completion_date, claim_complete_date: newUpdate.new_claim_complete_date, salvage_collected_date: newUpdate.new_salvage_collected_date, hand_over_date: newUpdate.new_hand_over_date }}
-            onChange={(v) => setNewUpdate({ ...newUpdate, new_outcome: v.outcome, new_journey: v.journey, new_secondary_status: v.secondary, new_tertiary_status: v.tertiary, new_on_site_date: v.on_site_date || '', new_completion_date: v.completion_date || '', new_claim_complete_date: v.claim_complete_date || '', new_salvage_collected_date: v.salvage_collected_date || '', new_hand_over_date: v.hand_over_date || '' })}
+            value={{ outcome: newUpdate.new_outcome, journey: newUpdate.new_journey, secondary: newUpdate.new_secondary_status, tertiary: newUpdate.new_tertiary_status, on_site_date: newUpdate.new_on_site_date, booking_in_date: newUpdate.new_booking_in_date, rectification_booking_in_date: newUpdate.new_rectification_booking_in_date, total_loss_marked_date: newUpdate.new_total_loss_marked_date, completion_date: newUpdate.new_completion_date, claim_complete_date: newUpdate.new_claim_complete_date, salvage_collected_date: newUpdate.new_salvage_collected_date, hand_over_date: newUpdate.new_hand_over_date }}
+            onChange={(v) => setNewUpdate({ ...newUpdate, new_outcome: v.outcome, new_journey: v.journey, new_secondary_status: v.secondary, new_tertiary_status: v.tertiary, new_on_site_date: v.on_site_date || '', new_booking_in_date: v.booking_in_date || '', new_rectification_booking_in_date: v.rectification_booking_in_date || '', new_total_loss_marked_date: v.total_loss_marked_date || '', new_completion_date: v.completion_date || '', new_claim_complete_date: v.claim_complete_date || '', new_salvage_collected_date: v.salvage_collected_date || '', new_hand_over_date: v.hand_over_date || '' })}
           />
         )}
 
