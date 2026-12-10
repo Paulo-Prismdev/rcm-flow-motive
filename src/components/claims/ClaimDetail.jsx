@@ -635,12 +635,6 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
   const [archiveWarning, setArchiveWarning] = useState(null);
   const [isFetchingVehicle, setIsFetchingVehicle] = useState(false);
   const [vehicleFetchError, setVehicleFetchError] = useState('');
-  const [isRegeneratingPdf, setIsRegeneratingPdf] = useState(false);
-  const [regenTemplateOpen, setRegenTemplateOpen] = useState(false);
-  const [regenTemplateType, setRegenTemplateType] = useState('standard');
-  const [regenPdfUrl, setRegenPdfUrl] = useState(null);
-  const [savedRegenToDocs, setSavedRegenToDocs] = useState(false);
-  const [isSavingRegenToDocs, setIsSavingRegenToDocs] = useState(false);
   const [isPoDialogOpen, setIsPoDialogOpen] = useState(false);
   const [isCreditRepairInstructionOpen, setIsCreditRepairInstructionOpen] = useState(false);
 
@@ -1288,60 +1282,6 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
 
   const openLinkedClaim = (claimId) => {
     window.open(`/claims?id=${claimId}`, '_blank');
-  };
-
-  const handleRegenerateInstruction = async (templateType = 'standard') => {
-    setIsRegeneratingPdf(true);
-    setRegenTemplateOpen(false);
-    setRegenPdfUrl(null);
-    setSavedRegenToDocs(false);
-    try {
-      const contactSource = (claim.last_contact_source || 'Client').toLowerCase();
-      let contactOverrides = {};
-      if (contactSource === 'client') {
-        contactOverrides = { name: claim.client_name, phone: claim.client_phone, email: claim.client_email };
-      } else if (contactSource === 'driver') {
-        contactOverrides = { name: claim.driver_contact_name, phone: claim.driver_contact_phone, email: claim.driver_contact_email };
-      }
-
-      const response = await base44.functions.invoke('generateBodyshopInstructionPdf', {
-        claimId: claim.id,
-        contactOverrides,
-        templateType,
-      });
-
-      const { file_url } = response.data;
-      if (!file_url) throw new Error('No file URL returned');
-      setRegenPdfUrl(file_url);
-      window.open(file_url, '_blank');
-      queryClient.invalidateQueries({ queryKey: ['claims'] });
-      queryClient.invalidateQueries({ queryKey: ['claim', claim.id] });
-    } catch (error) {
-      console.error('Error regenerating instruction PDF:', error);
-      notifyError('Could not create the instruction PDF', error);
-    } finally {
-      setIsRegeneratingPdf(false);
-    }
-  };
-
-  const handleSaveRegenToDocs = async () => {
-    if (!regenPdfUrl) return;
-    setIsSavingRegenToDocs(true);
-    try {
-      const existingFiles = claim.file_urls || [];
-      const updatedFiles = existingFiles.includes(regenPdfUrl)
-        ? existingFiles
-        : [...existingFiles, regenPdfUrl];
-      await base44.entities.Claim.update(claim.id, { file_urls: updatedFiles });
-      setSavedRegenToDocs(true);
-      queryClient.invalidateQueries({ queryKey: ['claims'] });
-      queryClient.invalidateQueries({ queryKey: ['claim', claim.id] });
-    } catch (error) {
-      console.error('Error saving PDF to claim docs:', error);
-      notifyError('Could not save the PDF to the claim documents', error);
-    } finally {
-      setIsSavingRegenToDocs(false);
-    }
   };
 
   const handleDownloadOverviewPdf = () => {
