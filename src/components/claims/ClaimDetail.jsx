@@ -112,6 +112,7 @@ import { authorisingInsurerName, networkCodePatch, networkCodesOf, findInsurer, 
 import { generateClaimOverviewPdf } from './claimOverviewPdf';
 import ClaimStatusEditForm from './ClaimStatusEditForm';
 import RepairerAcceptanceBanner from './RepairerAcceptanceBanner';
+import RemoveRepairerButton from './RemoveRepairerButton';
 import { isUpdateTrackingClosed, computeUpdateStatusFlag, computeClientCommStatusFlag, buildStatusChangeRecord, resetsCaseTimer, resetsClientTimer } from '../shared/claimStatusUpdate';
 import { applyStatusRules, describeAutoChanges } from '../shared/claimStatusRules';
 import { completesClaim, completionBlockers, describeBlockers, countFlagged } from '../shared/keyDates';
@@ -1559,122 +1560,18 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
             {claim.bodyshop_id && (
               <>
                 <ClaimBodyshopInfo bodyshopId={claim.bodyshop_id} />
+                {canEdit && isInternalUser && (
+                  <div className="mt-3 flex flex-wrap justify-end">
+                    <RemoveRepairerButton
+                      claim={claim}
+                      currentUser={currentUser}
+                      onRemove={(patch) => handleUpdate({ ...claim, ...patch })}
+                    />
+                  </div>
+                )}
               </>
             )}
             
-            {/* Instruction PDF Download / Regenerate */}
-            <div className="mt-4 p-3 rounded-lg bg-primary/10 border border-primary/30">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-primary" />
-                  <span className="text-sm font-medium">Instruction PDF</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {claim.instruction_pdf_url && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => window.open(claim.instruction_pdf_url, '_blank')}
-                      className="gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      Download
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      // Pre-select based on the existing instruction's template
-                      const existingUrl = claim.instruction_pdf_url || '';
-                      setRegenTemplateType(existingUrl.includes('orkin') ? 'orkin' : 'standard');
-                      setRegenTemplateOpen((v) => !v);
-                    }}
-                    disabled={isRegeneratingPdf}
-                    className="gap-2"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isRegeneratingPdf ? 'animate-spin' : ''}`} />
-                    {isRegeneratingPdf ? 'Generating...' : 'Regenerate'}
-                  </Button>
-                </div>
-              </div>
-              {regenTemplateOpen && (
-                <div className="mt-3 pt-3 border-t border-primary/20 space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Select template to regenerate:</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRegenTemplateType('standard')}
-                      className={`p-2 rounded-lg border-2 text-sm font-medium transition-all ${
-                        regenTemplateType === 'standard'
-                          ? 'border-primary bg-primary/5 text-primary'
-                          : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <FileText className="w-4 h-4 mx-auto mb-1" />
-                      Standard
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRegenTemplateType('orkin')}
-                      className={`p-2 rounded-lg border-2 text-sm font-medium transition-all ${
-                        regenTemplateType === 'orkin'
-                          ? 'border-primary bg-primary/5 text-primary'
-                          : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <Wrench className="w-4 h-4 mx-auto mb-1" />
-                      Orkin
-                    </button>
-                  </div>
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    onClick={() => handleRegenerateInstruction(regenTemplateType)}
-                    disabled={isRegeneratingPdf}
-                  >
-                    {isRegeneratingPdf ? (
-                      <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Generating...</>
-                    ) : (
-                      <>Generate {regenTemplateType === 'orkin' ? 'Orkin' : 'Standard'} Instruction</>
-                    )}
-                  </Button>
-                </div>
-              )}
-              {regenPdfUrl && !isRegeneratingPdf && (
-                <div className="mt-3 pt-3 border-t border-primary/20 space-y-2">
-                  <div className="flex items-center gap-2 p-2.5 rounded-lg bg-success-bg border border-success/30 text-success-fg">
-                    <CheckCircle className="w-4 h-4 flex-shrink-0" />
-                    <span className="text-sm flex-1">
-                      {savedRegenToDocs ? 'Saved to claim docs.' : 'PDF generated.'}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => window.open(regenPdfUrl, '_blank')}
-                      className="gap-1.5"
-                    >
-                      <Download className="w-3.5 h-3.5" /> View
-                    </Button>
-                  </div>
-                  {!savedRegenToDocs && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSaveRegenToDocs}
-                      disabled={isSavingRegenToDocs}
-                      className="w-full gap-2"
-                    >
-                      {isSavingRegenToDocs ? (
-                        <><RefreshCw className="w-4 h-4 animate-spin" /> Saving...</>
-                      ) : (
-                        <><Save className="w-4 h-4" /> Save to Claim Docs Now</>
-                      )}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
           </SectionShell>
         );
