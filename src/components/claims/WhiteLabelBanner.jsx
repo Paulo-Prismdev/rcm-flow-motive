@@ -28,15 +28,18 @@ export default function WhiteLabelBanner({ claim }) {
   ];
 
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-purple-300 bg-purple-50 dark:bg-purple-900/30 dark:border-purple-700 px-3 py-2 text-xs">
-      <span className="inline-flex items-center gap-1.5 font-semibold text-purple-800 dark:text-purple-200">
-        <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+    <div
+      role="note"
+      className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-purple-700 text-white px-4 py-2.5 shadow-card ring-2 ring-purple-300 dark:ring-purple-500"
+    >
+      <span className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-wide">
+        <PhoneCall className="w-4 h-4" aria-hidden="true" />
         White label · calling on behalf of {name}
       </span>
       {parts.map(([label, value]) => (
-        <span key={label} className="text-purple-900 dark:text-purple-100">
-          <span className="text-purple-700/80 dark:text-purple-300/80">{label}: </span>
-          <span className={value === 'Not set' ? 'font-medium text-danger-fg' : 'font-medium'}>{value}</span>
+        <span key={label} className="text-sm">
+          <span className="text-purple-200">{label}: </span>
+          <span className={value === 'Not set' ? 'font-semibold px-1.5 py-0.5 rounded bg-red-500 text-white' : 'font-semibold'}>{value}</span>
         </span>
       ))}
     </div>
