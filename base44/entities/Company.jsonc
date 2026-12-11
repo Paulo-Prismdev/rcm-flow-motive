@@ -107,6 +107,11 @@
       "default": false,
       "description": "Referrer reports claims through our Agile FNOL system: Agile charge us for each of their claims (not cancelled), checked on the Agile FNOL page."
     },
+    "white_label": {
+      "type": "boolean",
+      "default": false,
+      "description": "We handle this referrer's claims as a white-label service (calling clients on the referrer's behalf). Each of its claims shows a reminder of the referrer, their handler and the client's broker."
+    },
     "agile_fnol_fee": {
       "type": "number",
       "description": "Agile FNOL fee per claim (ex VAT) for this referrer, where it differs from the standard fee. Empty = standard fee."

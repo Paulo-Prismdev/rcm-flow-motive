@@ -107,6 +107,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import ClaimMobileSummary, { ClaimMobileSectionBar, ClaimStageTrack, groupSections } from './ClaimMobileSummary';
 import AuthorisingPartyBanner from './AuthorisingPartyBanner';
+import WhiteLabelBanner from './WhiteLabelBanner';
 import InsurerContactCard from './InsurerContactCard';
 import { authorisingInsurerName, networkCodePatch, networkCodesOf, findInsurer, useInsurerDirectory, withNetworkCode } from '../shared/insurerDirectory';
 import { generateClaimOverviewPdf } from './claimOverviewPdf';
@@ -1762,6 +1763,8 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
                           </div>
                           {/* Claim type, who authorises, their claim number */}
                           <div className="mt-2.5"><AuthorisingPartyBanner claim={claim} caption /></div>
+                          {/* White-label referrer: who we're calling on behalf of */}
+                          {isInternalUser && <WhiteLabelBanner claim={claim} />}
                       </div>
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
                         <div className="flex items-center gap-1.5 justify-end">

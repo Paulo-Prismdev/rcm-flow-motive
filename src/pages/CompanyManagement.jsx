@@ -180,6 +180,15 @@ function ReferrerDetailModal({ company, onClose, onUpdated }) {
                   <Label htmlFor="referrer-vat">VAT registered</Label>
                 </div>
                 <p className="text-xs text-muted-foreground">A non-VAT referrer's invoices carry no VAT — their fee alone is expected.</p>
+                <div className="rounded-lg border border-border bg-muted/30 p-3">
+                  <div className="flex items-start gap-2">
+                    <Checkbox id="referrer-white-label" checked={formData.white_label === true} onCheckedChange={(v) => set("white_label", v === true)} className="mt-0.5" />
+                    <div>
+                      <Label htmlFor="referrer-white-label">White-label service</Label>
+                      <p className="text-xs text-muted-foreground">We call clients on this referrer’s behalf. Every one of their claims shows a reminder of the referrer, their handler and the client’s broker.</p>
+                    </div>
+                  </div>
+                </div>
                 <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
                   <div className="flex items-start gap-2">
                     <Checkbox id="referrer-agile" checked={formData.uses_agile_fnol === true} onCheckedChange={(v) => set("uses_agile_fnol", v === true)} className="mt-0.5" />
@@ -237,6 +246,9 @@ function ReferrerDetailModal({ company, onClose, onUpdated }) {
             )}
             {(company.company_type || "referrer") === "referrer" && (
               <div><p className="text-xs text-muted-foreground">VAT status</p><p className="text-sm font-medium">{company.vat_registered === false ? "Not VAT registered — invoices carry no VAT" : "VAT registered"}</p></div>
+            )}
+            {company.white_label === true && (
+              <div><p className="text-xs text-muted-foreground">White label</p><p className="text-sm font-medium">We call clients on this referrer’s behalf</p></div>
             )}
             {company.uses_agile_fnol === true && (
               <div><p className="text-xs text-muted-foreground">Agile FNOL</p><p className="text-sm font-medium">Uses our Agile FNOL system{Number(company.agile_fnol_fee) > 0 ? ` · £${Number(company.agile_fnol_fee).toFixed(2)} per claim` : ' · standard fee'}</p></div>
