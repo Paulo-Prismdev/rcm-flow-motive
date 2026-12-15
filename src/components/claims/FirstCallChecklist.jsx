@@ -51,6 +51,7 @@ function buildTopics(claim) {
         { field: 'client_phone', label: 'Phone' },
         { field: 'client_email', label: 'Email' },
         { field: 'client_address_line_1', label: 'Address' },
+        { field: 'client_town', label: 'Town', optional: true },
         { field: 'client_postcode', label: 'Postcode' },
         { field: 'client_vat_status', label: 'VAT', type: 'select', options: VAT_STATUSES },
         { field: 'driver_same_as_client', label: 'Client driving', type: 'boolean' },
@@ -108,16 +109,13 @@ const missingIn = (topic, claim) => [
   ...(topic.excess && excessMode(claim) === 'amount' && !excessAnswered(claim) ? ['Excess'] : []),
 ];
 
-// The value as a short chip: plain values on their own, yes/no and lists with their label.
-function chipText(def, value) {
-  if (def.type === 'boolean') return `${def.label}: ${value ? 'Yes' : 'No'}`;
-  if (def.type === 'select') return def.field === 'claim_type' || def.field === 'courtesy_car_required' ? String(value) : `${def.label}: ${value}`;
+function display(def, value) {
+  if (def.type === 'boolean') return value ? 'Yes' : 'No';
   if (def.type === 'date') {
     const [y, m, d] = String(value).slice(0, 10).split('-');
     return d ? `${d}/${m}/${y}` : String(value);
   }
-  const text = String(value);
-  return def.type === 'textarea' && text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  return String(value);
 }
 
 function FieldInput({ def, claim, onSave, onDone }) {
