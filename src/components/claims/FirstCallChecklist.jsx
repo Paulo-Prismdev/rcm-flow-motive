@@ -48,9 +48,12 @@ function buildTopics(claim) {
     {
       key: 'contact', title: 'Contact',
       fields: [
-        { field: 'client_name', label: 'Name' },
-        { field: 'client_phone', label: 'Phone' },
-        { field: 'client_email', label: 'Email' },
+        { field: 'driver_contact_name', label: 'Speak to', optional: true },
+        { field: 'driver_contact_phone', label: 'Their phone', optional: true },
+        { field: 'driver_contact_email', label: 'Their email', optional: true },
+        { field: 'client_name', label: 'Client' },
+        { field: 'client_phone', label: 'Client phone' },
+        { field: 'client_email', label: 'Client email' },
         { field: 'client_address_line_1', label: 'Address' },
         { field: 'client_town', label: 'Town', optional: true },
         { field: 'client_postcode', label: 'Postcode' },
@@ -297,7 +300,9 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
             <span className="text-lg font-semibold flex items-center gap-1.5"><PhoneCall className="w-4 h-4" />First call</span>
           </DialogTitle>
           <span className="text-sm text-muted-foreground">
-            {[claim.client_name, claim.client_phone].filter(Boolean).join(' · ')}
+            {claim.driver_contact_name
+              ? <>Speak to <span className="font-semibold text-foreground">{claim.driver_contact_name}</span>{claim.driver_contact_phone && <> · <a href={`tel:${claim.driver_contact_phone.replace(/\s+/g, '')}`} className="font-semibold text-link">{claim.driver_contact_phone}</a></>} · for {claim.client_name}</>
+              : [claim.client_name, claim.client_phone].filter(Boolean).join(' · ')}
             {done && <> · call logged {new Date(done).toLocaleDateString('en-GB')}</>}
           </span>
           <span className={`ml-auto text-sm font-semibold rounded-md px-2.5 py-1 ${missing.length ? 'bg-warning-bg text-warning-fg' : 'bg-success-bg text-success-fg'}`}>
