@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Check, AlertTriangle, PhoneCall, Loader2, Plus } from 'lucide-react';
+import { Check, AlertTriangle, PhoneCall, Loader2 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { formatUKRegistration } from '../shared/formatRegistration';
 import { COURTESY_CAR_OPTIONS } from '../shared/courtesyCarOptions';
@@ -30,7 +30,7 @@ function buildTopics(claim) {
 
   const insurance = (() => {
     if (instructionType === 'credit_repair') return { fields: [{ field: 'credit_repair_company_name', label: 'Credit repair company' }] };
-    if (instructionType === 'private') return { note: 'Paying privately: check they understand they pay the repairer direct.', fields: [] };
+    if (instructionType === 'private') return { ask: 'Paying privately: they pay the repairer direct', fields: [] };
     if (instructionType === 'third_party') return { fields: [
       { field: 'tp_name', label: 'Third party paying' }, { field: 'tp_address_line_1', label: 'Their address' },
     ] };
@@ -46,8 +46,7 @@ function buildTopics(claim) {
 
   return [
     {
-      key: 'contact', title: 'Contact details',
-      prompt: 'Check name, best number, email and address. Are they VAT registered, and were they driving?',
+      key: 'contact', title: 'Contact',
       fields: [
         { field: 'client_name', label: 'Name' },
         { field: 'client_phone', label: 'Phone' },
@@ -55,27 +54,25 @@ function buildTopics(claim) {
         { field: 'client_address_line_1', label: 'Address' },
         { field: 'client_postcode', label: 'Postcode' },
         { field: 'client_vat_status', label: 'VAT', type: 'select', options: VAT_STATUSES },
-        { field: 'driver_same_as_client', label: 'Client driving', type: 'boolean' },
+        { field: 'driver_same_as_client', label: 'Driving', type: 'boolean' },
         ...(claim.driver_same_as_client === false ? [
           { field: 'driver_name', label: 'Driver' }, { field: 'driver_phone', label: 'Driver phone', optional: true },
         ] : []),
       ],
     },
     {
-      key: 'accident', title: 'The accident',
-      prompt: 'When and where, what happened in their words, and who was at fault. Anyone hurt? Any dashcam, CCTV or witnesses?',
+      key: 'accident', title: 'Accident', ask: 'Anyone hurt?',
       fields: [
         { field: 'loss_date', label: 'Date', type: 'date' },
         { field: 'loss_time', label: 'Time', type: 'time', optional: true },
         { field: 'incident_location', label: 'Where' },
         { field: 'circumstances', label: 'What happened', type: 'textarea' },
-        { field: 'claim_type', label: 'Fault / claim type', type: 'select', options: CLAIM_TYPES },
-        { field: 'indemnity_cctv_dashcam', label: 'Dashcam / CCTV / witnesses', optional: true },
+        { field: 'claim_type', label: 'Fault', type: 'select', options: CLAIM_TYPES },
+        { field: 'indemnity_cctv_dashcam', label: 'Dashcam / witnesses', optional: true },
       ],
     },
     {
       key: 'tp', title: 'Other vehicle',
-      prompt: nonFault ? "The other driver's details." : 'Was another vehicle involved? If so, their details.',
       fields: [
         { field: 'tp_name', label: 'Name', optional: !nonFault },
         { field: 'tp_phone', label: 'Phone', optional: true },
@@ -85,8 +82,7 @@ function buildTopics(claim) {
       ],
     },
     {
-      key: 'vehicle', title: 'Their vehicle',
-      prompt: 'Where is the damage? Is it safe to drive or does it need recovering, and where is it now? Ask them to send photos.',
+      key: 'vehicle', title: 'Vehicle', ask: 'Ask for photos',
       fields: [
         { field: 'reg', label: 'Reg' },
         { field: 'make_model', label: 'Make / model' },
@@ -99,19 +95,14 @@ function buildTopics(claim) {
     },
     {
       key: 'insurance', title: 'Insurance',
-      prompt: instructionType === 'standard' || instructionType === 'orkin'
-        ? 'Who are they insured with, have they reported it, and what is the excess?'
-        : 'Who is paying for the repair?',
       ...insurance,
     },
     {
-      key: 'courtesy', title: 'Replacement vehicle',
-      prompt: 'Do they need a replacement vehicle while theirs is off the road?',
-      fields: [{ field: 'courtesy_car_required', label: 'Replacement vehicle', type: 'select', options: COURTESY_CAR_OPTIONS }],
+      key: 'courtesy', title: 'Courtesy car',
+      fields: [{ field: 'courtesy_car_required', label: 'Courtesy car', type: 'select', options: COURTESY_CAR_OPTIONS }],
     },
     {
-      key: 'next', title: 'Next steps',
-      prompt: "Best times for the repairer to call them. Explain we'll place the repair, the repairer will book it in, and we'll update them at least every 48 hours.",
+      key: 'next', title: 'Tell them', ask: 'Best time for the repairer to call · We place the repair · Updates every 48 hrs',
       fields: [],
     },
   ];
@@ -239,10 +230,11 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
   const queryClient = useQueryClient();
   const topics = useMemo(() => buildTopics(claim), [claim]);
   const [changed, setChanged] = useState([]);
+  const [active, setActive] = useState(null);
   const [notes, setNotes] = useState('');
   const [logging, setLogging] = useState(false);
 
-  useEffect(() => { if (isOpen) setChanged([]); }, [isOpen, claim.id]);
+  useEffect(() => { if (isOpen) { setChanged([]); setActive(null); } }, [isOpen, claim.id]);
 
   const saveField = (patch, label) => {
     onSave(patch);
@@ -281,7 +273,7 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
   return (
     <Sheet open={isOpen} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent side={isPhone ? 'bottom' : 'right'}
-        className={`p-0 flex flex-col gap-0 bg-background ${isPhone ? 'h-[90dvh] rounded-t-2xl' : 'w-full sm:max-w-xl'}`}>
+        className={`p-0 flex flex-col gap-0 bg-background ${isPhone ? 'h-[90dvh] rounded-t-2xl' : 'w-full sm:max-w-2xl'}`}>
         <SheetHeader className="px-4 pt-3 pb-3 flex-shrink-0 text-left space-y-1 pr-14 border-b border-border">
           <SheetTitle className="flex items-center gap-2.5 flex-wrap">
             <span className="rounded-md bg-primary text-primary-foreground px-2 py-0.5 text-[15px] font-bold tracking-wider tabular-nums">
@@ -293,25 +285,19 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
             {[claim.client_name, claim.client_phone].filter(Boolean).join(' · ')}
             {done && <> · call logged {new Date(done).toLocaleDateString('en-GB')}</>}
           </p>
-          <p className={`text-[13px] ${missing.length ? 'text-warning-fg' : 'text-success-fg'}`}>
-            {missing.length ? `Still to get: ${missing.join(', ')}` : 'Everything needed to place the repair is in.'}
+          <p className={`text-sm font-medium ${missing.length ? 'text-warning-fg' : 'text-success-fg'}`}>
+            {missing.length ? `${missing.length} missing · check the amber ones` : 'All in · just confirm with them'}
           </p>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
-          <p className="text-[13px] text-muted-foreground">Start by checking it's the right person (name, reg, postcode) and saying who RCM are.</p>
-          {topics.map((t) => <Topic key={t.key} topic={t} claim={claim} onSave={saveField} />)}
-          <section>
-            <label className="block text-sm font-semibold text-foreground mb-1">Notes</label>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
-              placeholder="Injuries, best times to call, anything else they told you…"
-              className="w-full rounded-md border border-border px-2.5 py-1.5 text-sm bg-card focus:outline-none focus:ring-1 focus:ring-primary/40 resize-y" />
-          </section>
+        <div className="flex-1 overflow-y-auto px-4 py-1">
+          {topics.map((t) => <TopicRow key={t.key} topic={t} claim={claim} onSave={saveField} active={active} setActive={setActive} />)}
         </div>
 
-        <div className="flex-shrink-0 border-t border-border px-4 py-3 flex items-center gap-3">
-          <p className="flex-1 text-xs text-muted-foreground">Answers save as you go.</p>
-          <Button onClick={logCall} disabled={logging} className="gap-1.5">
+        <div className="flex-shrink-0 border-t border-border px-4 py-2.5 flex items-center gap-2">
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Call notes (optional)"
+            className="flex-1 min-w-0 h-9 rounded-md border border-border px-2.5 text-sm bg-card focus:outline-none focus:ring-1 focus:ring-primary/40" />
+          <Button onClick={logCall} disabled={logging} className="gap-1.5 shrink-0">
             {logging ? <Loader2 className="w-4 h-4 animate-spin" /> : <PhoneCall className="w-4 h-4" />}
             Log call
           </Button>
