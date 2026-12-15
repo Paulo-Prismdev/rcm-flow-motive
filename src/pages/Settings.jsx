@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Receipt,
   ClipboardCheck,
+  Inbox,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -26,6 +27,7 @@ import InvoicingSettingsTab from "../components/settings/InvoicingSettingsTab";
 import ExcessReviewTab from "../components/settings/ExcessReviewTab";
 import CompanyIdLookup from "./CompanyIdLookup";
 import EmployeeManagement from "./EmployeeManagement";
+import MailboxSettingsTab from "../components/settings/MailboxSettingsTab";
 
 const STATUS_TYPES = ["Claim", "Estimate", "Engineering", "Part"];
 
@@ -53,6 +55,7 @@ const SETTINGS_SECTIONS = [
     title: "Communication",
     items: [
       { id: "email", label: "Email templates", hint: "The wording of the emails the app sends", icon: Mail, adminOnly: false },
+      { id: "mailboxes", label: "Mailboxes", hint: "Connect and test the work mailboxes (paul@, anthony@, info@)", icon: Inbox, adminOnly: true },
     ],
   },
 ];
@@ -113,6 +116,7 @@ export default function Settings() {
         );
       case "portals":     return <PortalManagementTab />;
       case "email":       return <EmailTemplates />;
+      case "mailboxes":   return <MailboxSettingsTab />;
       case "chasers":     return <ChaserEmailSettings />;
       case "invoicing":   return <InvoicingSettingsTab />;
       case "excess-review": return <ExcessReviewTab />;
