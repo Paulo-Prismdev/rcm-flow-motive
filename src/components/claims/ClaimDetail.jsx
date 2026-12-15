@@ -513,7 +513,8 @@ function DetailRow({ label, value, isCurrency = false, isDate = false, isStatus 
     );
 }
 
-import { ListTodo, History, Timer, Link2, KeyRound, FileSignature } from "lucide-react";
+import { ListTodo, History, Timer, Link2, KeyRound, FileSignature, PhoneCall } from "lucide-react";
+import FirstCallChecklist from "./FirstCallChecklist";
 import { ClaimFieldsSection, SectionShell } from './ClaimFieldCards';
 import { syncClaimEditToRecords } from '../shared/linkedRecords';
 import { overviewCards, insuranceCards, datesCards, estimateCards, clientCards, driverCards, thirdPartyCards, tpInsuranceCards, referrerCards, hireCards, creditRepairCards, vehicleCards, instructionCards, indemnityCards, signedFormCards } from './claimScreens';
@@ -621,6 +622,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
   const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [isClaimUpdatesOpen, setIsClaimUpdatesOpen] = useState(false);
   const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);
+  const [isFirstCallOpen, setIsFirstCallOpen] = useState(false);
   const [startTime] = useState(new Date());
   const [currentDuration, setCurrentDuration] = useState(0);
   const [selectedSection, setSelectedSection] = useState(canonicalSection(initialSection));
@@ -1622,6 +1624,16 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
         isOpen={isQuickViewOpen}
         onClose={() => setIsQuickViewOpen(false)}
       />
+      {canEdit && isInternalUser && (
+        <FirstCallChecklist
+          claim={claim}
+          currentUser={currentUser}
+          isOpen={isFirstCallOpen}
+          onClose={() => setIsFirstCallOpen(false)}
+          onSave={(patch, opts) => handleUpdate({ ...claim, ...patch }, opts?.quiet ? { skipFieldLog: true, skipClaimUpdateLog: true } : {})}
+          onCallLogged={() => handleClaimUpdateCreated(null, null, null, 'Client Communication', 'Outgoing')}
+        />
+      )}
 
       <UpdateTrackingModal
         claim={claim}
@@ -1768,6 +1780,14 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
                       </div>
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
                         <div className="flex items-center gap-1.5 justify-end">
+                        {canEdit && isInternalUser && (
+                          <Button onClick={() => setIsFirstCallOpen(true)} title="First call checklist" variant="outline" className="h-8 px-2.5 text-[13px] font-medium gap-1.5">
+                            {!claim.first_call_check?.completed_at && (
+                              <span className="w-2 h-2 rounded-full bg-warning flex-shrink-0" title="First call not done yet" aria-label="First call not done yet" />
+                            )}
+                            <PhoneCall className="w-3.5 h-3.5" /> <span className="max-2xl:sr-only">First call</span>
+                          </Button>
+                        )}
                         <Button onClick={() => setIsQuickViewOpen(true)} title="Quick view" variant="outline" className="h-8 px-2.5 text-[13px] font-medium gap-1.5">
                           <Eye className="w-3.5 h-3.5" /> <span className="max-2xl:sr-only">Quick view</span>
                         </Button>
