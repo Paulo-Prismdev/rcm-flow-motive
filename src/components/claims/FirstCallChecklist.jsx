@@ -122,33 +122,36 @@ const missingIn = (topic, claim) => [
   ...(topic.excess && excessMode(claim) === 'amount' && !excessAnswered(claim) ? ['Excess'] : []),
 ];
 
-function display(def, value) {
-  if (def.type === 'boolean') return value ? 'Yes' : 'No';
+// The value as a short chip: plain values on their own, yes/no and lists with their label.
+function chipText(def, value) {
+  if (def.type === 'boolean') return `${def.label}: ${value ? 'Yes' : 'No'}`;
+  if (def.type === 'select') return def.field === 'claim_type' || def.field === 'courtesy_car_required' ? String(value) : `${def.label}: ${value}`;
   if (def.type === 'date') {
     const [y, m, d] = String(value).slice(0, 10).split('-');
-    return d ? `${d}/${m}/${y}` : value;
+    return d ? `${d}/${m}/${y}` : String(value);
   }
-  return String(value);
+  const text = String(value);
+  return def.type === 'textarea' && text.length > 40 ? `${text.slice(0, 40)}…` : text;
 }
 
-function FieldInput({ def, claim, onSave, autoFocus, onDone }) {
+function FieldInput({ def, claim, onSave, onDone }) {
   const value = claim[def.field];
   const [val, setVal] = useState(value ?? '');
   const ref = useRef(null);
   useEffect(() => { setVal(value ?? ''); }, [value]);
-  useEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
-  const box = `w-full rounded-md border px-2.5 py-1.5 text-sm bg-card focus:outline-none focus:ring-1 focus:ring-primary/40 ${isBlank(value) && !def.optional ? 'border-warning/50' : 'border-border'}`;
+  useEffect(() => { ref.current?.focus(); }, []);
+  const box = 'w-full rounded-md border border-primary/50 px-2.5 py-1.5 text-sm bg-card focus:outline-none focus:ring-1 focus:ring-primary/40';
 
   const commit = (next) => {
     const out = next === '' ? null : next;
     if ((out ?? null) !== (value ?? null)) onSave({ [def.field]: out }, def.label);
-    onDone?.();
+    onDone();
   };
 
-  let control;
   if (def.type === 'boolean') {
-    control = (
-      <div className="flex gap-1">
+    return (
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs text-muted-foreground mr-1">{def.label}</span>
         {[['Yes', true], ['No', false]].map(([label, v]) => (
           <button key={label} type="button" ref={v === true ? ref : undefined} onClick={() => commit(v)}
             className={`h-8 px-3 rounded-md border text-sm font-medium ${value === v ? 'bg-primary text-primary-foreground border-primary' : 'bg-card hover:bg-muted border-border'}`}>
@@ -157,96 +160,77 @@ function FieldInput({ def, claim, onSave, autoFocus, onDone }) {
         ))}
       </div>
     );
-  } else if (def.type === 'select') {
-    control = (
-      <select ref={ref} value={val ?? ''} onChange={(e) => { setVal(e.target.value); commit(e.target.value); }} onBlur={() => onDone?.()} className={box}>
-        <option value="">—</option>
+  }
+  if (def.type === 'select') {
+    return (
+      <select ref={ref} value={val ?? ''} onChange={(e) => commit(e.target.value)} onBlur={onDone} className={box} aria-label={def.label}>
+        <option value="">{def.label}…</option>
         {def.options.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     );
-  } else if (def.type === 'textarea') {
-    control = <textarea ref={ref} value={val} rows={3} onChange={(e) => setVal(e.target.value)} onBlur={() => commit(val)} className={`${box} resize-y`} />;
-  } else {
-    control = (
-      <input ref={ref} type={def.type === 'date' ? 'date' : def.type === 'time' ? 'time' : 'text'} value={val}
-        onChange={(e) => setVal(e.target.value)} onBlur={() => commit(val)}
-        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') onDone?.(); }} className={box} />
-    );
   }
-
+  if (def.type === 'textarea') {
+    return <textarea ref={ref} value={val} rows={3} placeholder={def.label} onChange={(e) => setVal(e.target.value)} onBlur={() => commit(val)} className={`${box} resize-y`} />;
+  }
   return (
-    <label className={`block ${def.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
-      <span className="block text-xs text-muted-foreground mb-0.5">{def.label}</span>
-      {control}
-    </label>
+    <input ref={ref} type={def.type === 'date' ? 'date' : def.type === 'time' ? 'time' : 'text'} value={val} placeholder={def.label}
+      onChange={(e) => setVal(e.target.value)} onBlur={() => commit(val)}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') onDone(); }} className={box} />
   );
 }
 
-function Topic({ topic, claim, onSave }) {
-  const [editing, setEditing] = useState(null); // field being changed from the read-back line
-  const [adding, setAdding] = useState([]);     // optional fields opened to fill in
-  const known = topic.fields.filter((f) => !isBlank(claim[f.field]) && f.field !== editing);
-  const gaps = topic.fields.filter((f) => isBlank(claim[f.field]) && !f.optional);
-  const extras = topic.fields.filter((f) => isBlank(claim[f.field]) && f.optional && !adding.includes(f.field));
-  const opened = topic.fields.filter((f) => isBlank(claim[f.field]) && f.optional && adding.includes(f.field));
-  const editDef = topic.fields.find((f) => f.field === editing);
+// One topic = one row: status, name, then a chip per answer. Missing answers are amber
+// chips; click any chip to fill it in or change it, right under the row.
+function TopicRow({ topic, claim, onSave, active, setActive }) {
+  const missing = missingIn(topic, claim);
   const excessGap = topic.excess && excessMode(claim) === 'amount' && !excessAnswered(claim);
   const excessText = topic.excess && !excessGap ? excessLabel(claim, (n) => `£${Number(n).toLocaleString()}`) : null;
-  const hasGaps = gaps.length > 0 || excessGap;
+  const activeDef = topic.fields.find((f) => `${topic.key}.${f.field}` === active);
+  const excessOpen = active === `${topic.key}.excess`;
+  const promptOnly = topic.fields.length === 0 && !topic.excess;
+
+  const chip = (key, text, kind, title) => (
+    <button key={key} type="button" onClick={() => setActive(active === key ? null : key)} title={title}
+      className={`h-7 px-2 rounded-md text-[13px] whitespace-nowrap border transition-colors ${
+        kind === 'missing' ? 'border-warning/60 bg-warning-bg text-warning-fg font-medium'
+        : kind === 'extra' ? 'border-dashed border-border text-muted-foreground/70 hover:text-foreground'
+        : 'border-border bg-card text-foreground hover:bg-muted'} ${active === key ? 'ring-2 ring-primary/40' : ''}`}>
+      {text}
+    </button>
+  );
 
   return (
-    <section className={`rounded-lg border p-3 ${hasGaps ? 'border-warning/40' : 'border-border'}`}>
-      <div className="flex items-center gap-2">
-        <h3 className="text-sm font-semibold text-foreground">{topic.title}</h3>
-        {hasGaps
-          ? <span className="text-xs text-warning-fg flex items-center gap-1"><AlertTriangle className="w-3 h-3" />{gaps.length + (excessGap ? 1 : 0)} to get</span>
-          : topic.fields.length > 0 && <span className="text-xs text-success-fg flex items-center gap-1"><Check className="w-3 h-3" />All in</span>}
+    <div className="py-2 border-b border-border last:border-b-0">
+      <div className="flex items-start gap-2">
+        <div className="w-28 shrink-0 flex items-center gap-1.5 pt-1">
+          {promptOnly ? <PhoneCall className="w-3.5 h-3.5 text-muted-foreground" />
+            : missing.length ? <AlertTriangle className="w-3.5 h-3.5 text-warning-fg" />
+            : <Check className="w-3.5 h-3.5 text-success-fg" />}
+          <span className="text-[13px] font-semibold text-foreground">{topic.title}</span>
+        </div>
+        <div className="flex-1 min-w-0 flex flex-wrap gap-1">
+          {topic.fields.filter((f) => !isBlank(claim[f.field])).map((f) =>
+            chip(`${topic.key}.${f.field}`, chipText(f, claim[f.field]), 'known', `${f.label}: ${claim[f.field] === true ? 'Yes' : claim[f.field] === false ? 'No' : claim[f.field]} — click to change`))}
+          {excessText && chip(`${topic.key}.excess`, `Excess: ${excessText}`, 'known', 'Excess — click to change')}
+          {topic.fields.filter((f) => isBlank(claim[f.field]) && !f.optional).map((f) =>
+            chip(`${topic.key}.${f.field}`, `${f.label} ?`, 'missing', `${f.label} — click to fill in`))}
+          {excessGap && chip(`${topic.key}.excess`, 'Excess ?', 'missing', 'Excess — click to fill in')}
+          {topic.fields.filter((f) => isBlank(claim[f.field]) && f.optional).map((f) =>
+            chip(`${topic.key}.${f.field}`, `+ ${f.label}`, 'extra', `${f.label} — if they mention it`))}
+          {topic.ask && <span className="h-7 px-1 flex items-center text-[13px] text-muted-foreground">{topic.ask}</span>}
+        </div>
       </div>
-      <p className="mt-0.5 text-[13px] text-muted-foreground leading-snug">{topic.prompt}</p>
-      {topic.note && <p className="mt-1 text-[13px] text-foreground">{topic.note}</p>}
-
-      {(known.length > 0 || excessText) && (
-        <div className="mt-2 text-sm leading-relaxed">
-          <span className="text-xs font-medium text-muted-foreground mr-1">Confirm:</span>
-          {known.map((f, i) => (
-            <React.Fragment key={f.field}>
-              {i > 0 && <span className="text-muted-foreground/50"> · </span>}
-              <button type="button" onClick={() => setEditing(f.field)} title={`${f.label} — click to change`}
-                className="text-left hover:underline decoration-dotted underline-offset-2">
-                <span className="text-muted-foreground">{f.label}: </span>
-                {f.type === 'textarea' && String(claim[f.field]).length > 120 ? `${String(claim[f.field]).slice(0, 120)}…` : display(f, claim[f.field])}
-              </button>
-            </React.Fragment>
-          ))}
-          {excessText && <>{known.length > 0 && <span className="text-muted-foreground/50"> · </span>}<span className="text-muted-foreground">Excess: </span>{excessText}</>}
+      {activeDef && (
+        <div className="mt-1.5 ml-[7.5rem]">
+          <FieldInput key={active} def={activeDef} claim={claim} onSave={onSave} onDone={() => setActive(null)} />
         </div>
       )}
-
-      {editDef && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <FieldInput def={editDef} claim={claim} onSave={onSave} autoFocus onDone={() => setEditing(null)} />
+      {excessOpen && (
+        <div className="mt-1.5 ml-[7.5rem]">
+          <ExcessRow claim={claim} onFieldChange={(patch) => onSave(patch, 'Excess')} />
         </div>
       )}
-
-      {(gaps.length > 0 || opened.length > 0) && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {[...gaps, ...opened].map((f) => <FieldInput key={f.field} def={f} claim={claim} onSave={onSave} />)}
-        </div>
-      )}
-
-      {excessGap && <div className="mt-2"><ExcessRow claim={claim} onFieldChange={(patch) => onSave(patch, 'Excess')} /></div>}
-
-      {extras.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {extras.map((f) => (
-            <button key={f.field} type="button" onClick={() => setAdding((a) => [...a, f.field])}
-              className="h-7 px-2 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-1">
-              <Plus className="w-3 h-3" />{f.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
+    </div>
   );
 }
 
