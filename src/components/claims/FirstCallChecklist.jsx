@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { COURTESY_CAR_OPTIONS } from '../shared/courtesyCarOptions';
 import { CLAIM_TYPES } from '@/components/shared/claimTypes';
 import { excessAnswered, excessMode, excessLabel } from '../shared/excessState';
 import { deriveInstructionType, ExcessRow } from './InstructionPreCheck';
+import WhiteLabelBanner from './WhiteLabelBanner';
 
 /**
  * First call: a one-glance prompt for the handler's first call to the client, not a
@@ -235,6 +236,14 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
   const queryClient = useQueryClient();
   const topics = useMemo(() => buildTopics(claim), [claim]);
   const cards = topics.filter((t) => t.fields.length || t.excess);
+  // White-label referrer: we call in their name, so the window says so up front.
+  const { data: referrer } = useQuery({
+    queryKey: ['company', claim.referrer_id],
+    queryFn: async () => (await base44.entities.Company.filter({ id: claim.referrer_id }))?.[0] || null,
+    enabled: isOpen && !!claim.referrer_id,
+    staleTime: 5 * 60 * 1000,
+  });
+  const onBehalfOf = referrer?.white_label ? (referrer.name || claim.referrer) : null;
   const [changed, setChanged] = useState([]);
   const [active, setActive] = useState(null);
   const [notes, setNotes] = useState('');
@@ -296,8 +305,13 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
           </span>
         </div>
 
+        {onBehalfOf && <div className="px-5 pb-3 border-b border-border"><WhiteLabelBanner claim={claim} /></div>}
+
         <div className="px-5 py-2 text-sm bg-muted/40 border-b border-border">
-          <span className="font-semibold">First: </span>check it's the right person (name, reg, postcode) and say who RCM are.
+          <span className="font-semibold">First: </span>check it's the right person (name, reg, postcode)
+          {onBehalfOf
+            ? <> and say you're calling on behalf of <span className="font-semibold">{onBehalfOf}</span>.</>
+            : <> and say who RCM are.</>}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3 content-start">
