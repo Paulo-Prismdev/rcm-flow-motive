@@ -618,6 +618,10 @@
       ],
       "description": "Total loss claims: who has the vehicle after the write-off. With 'Retained by client' there is no salvage agent, and salvage_collected_date holds the day the client kept it."
     },
+    "first_call_check": {
+      "type": "object",
+      "description": "The handler's first-call checklist: { checked: [item keys confirmed with the client], completed_at, completed_by }."
+    },
     "key_dates_na": {
       "type": "object",
       "description": "Key dates marked as not applying to this job, by field name (e.g. { booking_in_date: true }). A claim can only be completed once every key date it needs is filled in or marked here."

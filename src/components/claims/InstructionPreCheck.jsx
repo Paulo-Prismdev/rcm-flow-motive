@@ -82,7 +82,7 @@ function instructionTypeFromRole(role) {
   return 'standard';
 }
 
-function deriveInstructionType(claim) {
+export function deriveInstructionType(claim) {
   // Respect a manual override so the pre-check opens on the staff-chosen
   // type; otherwise derive from the claim type.
   if (claim.authorising_party_overridden) return instructionTypeFromRole(claim.authorised_by);
@@ -166,7 +166,7 @@ function Row({ label, field, value, claim, onFieldChange, type = 'text', options
  * the three is recorded on the claim's history here — nothing in this step is
  * silent, and all three count as answered rather than as a gap.
  */
-function ExcessRow({ claim, onFieldChange }) {
+export function ExcessRow({ claim, onFieldChange }) {
   const handleChange = (patch) => {
     if ('excess_tbc' in patch || 'policy_excess' in patch) {
       logExcessChange(claim, patch).catch(() => {});
