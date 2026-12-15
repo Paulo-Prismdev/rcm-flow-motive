@@ -651,8 +651,14 @@ textarea::placeholder {
 
 @media (max-width: 1023px) {
   /* ── Prevent horizontal scroll globally ── */
+  /* clip, not hidden: overflow-x: hidden on both html and body turns body into its
+     own scroll box, and on phones a page that scrolls as a whole (the public forms:
+     witness statement, indemnity, client claim form…) then cannot be scrolled.
+     clip stops the sideways overflow without making a scroll box; hidden stays as
+     the fallback for browsers too old to know clip. */
   html, body {
     overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100vw;
   }
 
