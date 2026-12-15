@@ -12,10 +12,10 @@ import { excessAnswered, excessMode, excessLabel } from '../shared/excessState';
 import { deriveInstructionType, ExcessRow } from './InstructionPreCheck';
 
 /**
- * First call: a prompt for the handler's first call to the client, not a form to
- * complete. About eight short topics in call order. What the claim already holds
- * is shown as one line to read back (click a value to change it); only the gaps
- * show as boxes to fill in. Nothing to tick. "Log call" is optional: it records the
+ * First call: a one-glance prompt for the handler's first call to the client, not a
+ * form to complete. One row per topic in call order: what the claim holds as chips
+ * to read back, missing answers as amber chips; click a chip to fill in or change it
+ * under its row. Nothing to tick. "Log call" is optional: it records the
  * call as an outgoing client update (what changed, what's still missing, the notes),
  * which also resets the 48-hour client timer.
  */
@@ -45,6 +45,7 @@ function buildTopics(claim) {
   })();
 
   return [
+    { key: 'id', title: 'Check ID', ask: 'Name, reg and postcode · Who RCM are', fields: [] },
     {
       key: 'contact', title: 'Contact',
       fields: [
