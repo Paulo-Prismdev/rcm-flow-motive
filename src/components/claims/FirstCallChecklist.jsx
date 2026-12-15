@@ -307,4 +307,3 @@ export default function FirstCallChecklist({ claim, isOpen, onClose, onSave, onC
     </Sheet>
   );
 }
-export { TopicRow as _TopicRow, buildTopics as _buildTopics };
