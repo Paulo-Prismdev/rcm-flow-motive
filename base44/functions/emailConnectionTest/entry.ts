@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { ImapFlow } from 'npm:imapflow@1.0.171';
 import nodemailer from 'npm:nodemailer@6.9.16';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
