@@ -620,7 +620,7 @@
     },
     "first_call_check": {
       "type": "object",
-      "description": "The handler's first-call checklist: { checked: [item keys confirmed with the client], completed_at, completed_by }."
+      "description": "When the first call to the client was logged from the First call panel: { completed_at, completed_by }."
     },
     "key_dates_na": {
       "type": "object",

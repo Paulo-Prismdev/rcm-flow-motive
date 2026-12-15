@@ -1782,9 +1782,6 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
                         <div className="flex items-center gap-1.5 justify-end">
                         {canEdit && isInternalUser && (
                           <Button onClick={() => setIsFirstCallOpen(true)} title="First call checklist" variant="outline" className="h-8 px-2.5 text-[13px] font-medium gap-1.5">
-                            {!claim.first_call_check?.completed_at && (
-                              <span className="w-2 h-2 rounded-full bg-warning flex-shrink-0" title="First call not done yet" aria-label="First call not done yet" />
-                            )}
                             <PhoneCall className="w-3.5 h-3.5" /> <span className="max-2xl:sr-only">First call</span>
                           </Button>
                         )}
