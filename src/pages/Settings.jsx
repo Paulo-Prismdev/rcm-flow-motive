@@ -55,7 +55,7 @@ const SETTINGS_SECTIONS = [
     title: "Communication",
     items: [
       { id: "email", label: "Email templates", hint: "The wording of the emails the app sends", icon: Mail, adminOnly: false },
-      { id: "mailboxes", label: "Mailboxes", hint: "Connect and test the work mailboxes (paul@, anthony@, info@)", icon: Inbox, adminOnly: true },
+      { id: "mailboxes", label: "Mailboxes", hint: "Microsoft 365 mailboxes: connection test (info@, paul@, anthony@)", icon: Inbox, adminOnly: true },
     ],
   },
 ];
