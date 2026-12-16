@@ -84,11 +84,11 @@ const CLAIM_FIELDS = [
 async function loadContext(db: any) {
   const [claims, bodyshops, insurers, referrers, creditRepair, witnesses] = await Promise.all([
     loadAll(db.Claim, CLAIM_FIELDS),
-    db.Bodyshop.list({ limit: 2000, fields: ['id', 'name', 'email', 'bs_manager_email', 'referral_email', 'accounts_email'] }).then((p: any) => p.items || p),
-    db.Insurer.list({ limit: 1000 }).then((p: any) => p.items || p),
-    db.Company.list({ limit: 1000 }).then((p: any) => p.items || p),
-    db.CreditRepairCompany.list({ limit: 500 }).then((p: any) => p.items || p),
-    db.WitnessStatement.list({ limit: 2000, fields: ['claim_id', 'witness_name', 'witness_email'] }).then((p: any) => p.items || p),
+    loadAll(db.Bodyshop, ['id', 'name', 'email', 'bs_manager_email', 'referral_email', 'accounts_email']),
+    loadAll(db.Insurer),
+    loadAll(db.Company),
+    loadAll(db.CreditRepairCompany),
+    loadAll(db.WitnessStatement, ['claim_id', 'witness_name', 'witness_email']),
   ]);
   const dir: Directory = { bodyshops, insurers, referrers, creditRepair, witnesses };
   return { claims, index: buildMatchIndex(claims), dir };
