@@ -34,6 +34,7 @@ import {
   Handshake,
   Star,
   Smartphone,
+  Inbox,
   ArrowUpRight } from
 "lucide-react";
 import GlobalSearch from "./components/layout/GlobalSearch";
@@ -64,6 +65,7 @@ const allDepartments = [
 { name: "Dashboard", url: createPageUrl("Dashboard"), icon: LayoutDashboard, permission: "Dashboard" },
 { name: "Repairs", url: createPageUrl("Claims"), icon: FileText, permission: "Claims" },
 { name: "My tasks", url: createPageUrl("Tasks"), icon: CheckSquare, permission: "Claims" },
+{ name: "Unfiled emails", url: createPageUrl("UnfiledEmails"), icon: Inbox, permission: "Claims" },
 { name: "Estimating", url: createPageUrl("Estimating"), icon: Calculator, permission: "Estimating" },
 { name: "Engineering", url: createPageUrl("Engineering"), icon: Wrench, permission: "Engineering" },
 { name: "Parts", url: createPageUrl("Parts"), icon: Package, permission: "Parts" },

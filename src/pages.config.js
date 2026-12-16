@@ -26,6 +26,7 @@ const FeedbackHub = lazy(() => import('./pages/FeedbackHub'));
 const CompanyIdLookup = lazy(() => import('./pages/CompanyIdLookup'));
 const Reviews = lazy(() => import('./pages/Reviews'));
 const AgileFnol = lazy(() => import('./pages/AgileFnol'));
+const UnfiledEmails = lazy(() => import('./pages/UnfiledEmails'));
 const __Layout = lazy(() => import('./Layout.jsx'));
 
 
@@ -53,6 +54,7 @@ export const PAGES = {
     "CompanyIdLookup": CompanyIdLookup,
     "Reviews": Reviews,
     "AgileFnol": AgileFnol,
+    "UnfiledEmails": UnfiledEmails,
 }
 
 export const pagesConfig = {
