@@ -122,7 +122,9 @@ async function ensureCategory(mailbox: string) {
   } catch { /* colour only: never stops filing */ }
 }
 
+const categoryDone = new Set<string>();
 async function tidyInOutlook(mailbox: string, m: any, jobNumber: string) {
+  if (!categoryDone.has(mailbox)) { categoryDone.add(mailbox); await ensureCategory(mailbox); }
   const categories = [...new Set([...(m.categories || []), FILED_CATEGORY, jobNumber].filter(Boolean))];
   await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true, categories }) });
   const dest = await filedFolderId(mailbox);
@@ -188,11 +190,9 @@ async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, cl
   const now = new Date();
   const patch: any = {};
   if (attachments.length) patch.file_urls = [...(Array.isArray(claim.file_urls) ? claim.file_urls : []), ...attachments];
-  if (type !== 'General Update' || true) {
-    const closed = trackingClosed(claim);
-    if (closed) patch.update_status_flag = 'Gray';
-    else Object.assign(patch, { last_updated_at: now.toISOString(), next_update_due_at: new Date(now.getTime() + 48 * 3600 * 1000).toISOString(), update_status_flag: 'Green' });
-  }
+  // An incoming update resets the 48-hour case timer, as it does when logged by hand.
+  if (trackingClosed(claim)) patch.update_status_flag = 'Gray';
+  else Object.assign(patch, { last_updated_at: now.toISOString(), next_update_due_at: new Date(now.getTime() + 48 * 3600 * 1000).toISOString(), update_status_flag: 'Green' });
   if (type === 'Bodyshop Communication') patch.unread_bodyshop_update = true;
   if (Object.keys(patch).length) await db.Claim.update(claim.id, patch);
   if (patch.file_urls) claim.file_urls = patch.file_urls;
