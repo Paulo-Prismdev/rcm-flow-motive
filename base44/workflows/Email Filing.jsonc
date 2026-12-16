@@ -1,0 +1,43 @@
+{
+  "name": "Email Filing",
+  "description": "Every 5 minutes: files new emails in the live Microsoft 365 mailboxes onto their claims (Settings \u2192 Mailboxes). Does nothing while every mailbox is Off.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "interval",
+      "cron_expression": null,
+      "one_time_date": null,
+      "timezone": "UTC",
+      "interval_value": 5,
+      "interval_unit": "minutes",
+      "interval_anchor": "2026-12-16T11:30:00.000000",
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "email_filing",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run_function": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "emailInbox",
+            "args": {
+              "action": "run"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
