@@ -166,7 +166,7 @@ export function isInvoiceEmail(subject: string, attachmentNames: string[]): bool
 
 const DOC_FILE = /\.(pdf|docx?|xlsx?|tiff?)$/i;
 const SUPP = /\b(supp(lementary|s)?|additional|revised)\b/i;
-const AUTHORITY = /\b(authori[sz](ation|ity|ed)|auth|approval|approved|agreed[\s_-]?costs?)\b/i;
+const AUTHORITY = /\b(authority|authorities|authori[sz]ation|authori[sz]ed|auth|approval|approved|agreed[\s_-]?costs?)\b/i;
 const ESTIMATE = /\b(estimates?|est|quot(e|ation)|audatex|qapter|repair[\s_-]?costs?|costings?)\b/i;
 
 /**
