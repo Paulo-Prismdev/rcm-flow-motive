@@ -1,7 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
 import { MAILBOXES, graph, graphConfigured } from '../../shared/msGraph.ts';
-import { buildMatchIndex, matchEmail, updateTypeFor, tidyBody, type Directory } from '../../shared/emailMatching.ts';
+import { buildMatchIndex, matchEmail, updateTypeFor, tidyBody, isInvoiceEmail, docSlotFor, DOC_DATE_FIELD, DOC_LABEL, type Directory } from '../../shared/emailMatching.ts';
+import { computeChecklistCounts } from '../../shared/docChecklist.ts';
 import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 
 /**
@@ -64,7 +65,8 @@ const CLAIM_FIELDS = [
   'id', 'job_number', 'reg', 'tp_reg', 'claim_ref', 'tp_claim_ref', 'referrer_ref', 'client_ref', 'archived', 'outcome',
   'secondary_status', 'journey_status', 'job_status', 'invoice_status', 'client_name', 'client_email', 'driver_email',
   'driver_contact_email', 'bodyshop', 'bodyshop_email', 'referrer', 'referrer_email', 'credit_repair_company_name',
-  'credit_repair_company_email', 'file_urls',
+  'credit_repair_company_email', 'file_urls', 'estimate_completed', 'authority_received',
+  'supplementary_estimate_completed', 'supplementary_authority_received', 'doc_checklist_status',
 ];
 
 async function loadContext(db: any) {
@@ -136,7 +138,7 @@ async function tidyInOutlook(mailbox: string, m: any, jobNumber: string) {
 async function saveAttachments(base44: any, mailbox: string, m: any) {
   if (!m.hasAttachments) return [];
   const list = await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}/attachments?$select=id,name,contentType,size,isInline`);
-  const refs: string[] = [];
+  const saved: { ref: string; name: string }[] = [];
   for (const a of list?.value || []) {
     if (a['@odata.type'] !== '#microsoft.graph.fileAttachment') continue;
     const isImage = /^image\//i.test(a.contentType || '');
@@ -148,9 +150,53 @@ async function saveAttachments(base44: any, mailbox: string, m: any) {
     const name = clip(a.name || 'attachment', 150);
     const file = new File([bin], name, { type: a.contentType || 'application/octet-stream' });
     const up = await base44.asServiceRole.integrations.Core.UploadPrivateFile({ file });
-    if (up?.file_uri) refs.push(`private-file:${up.file_uri}#${enc(name)}`);
+    if (up?.file_uri) saved.push({ ref: `private-file:${up.file_uri}#${enc(name)}`, name });
   }
-  return refs;
+  return saved;
+}
+
+async function attachmentNames(mailbox: string, m: any): Promise<string[]> {
+  if (!m.hasAttachments) return [];
+  const list = await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}/attachments?$select=name,isInline`);
+  return (list?.value || []).filter((a: any) => !a.isInline).map((a: any) => String(a.name || ''));
+}
+
+/**
+ * Puts estimates and authorities into the claim's document checklist (they stay in
+ * Docs as well) and fills the Key Date each one supplies when it is still empty.
+ * Returns what was sorted, for the update text, and the claim fields to change.
+ */
+async function sortIntoChecklist(db: any, claim: any, saved: { ref: string; name: string }[], subject: string, receivedIso: string) {
+  const docs = saved.filter((s) => /\.(pdf|docx?|xlsx?|tiff?)$/i.test(s.name));
+  if (!docs.length) return { lines: [] as string[], patch: {} as any };
+  const existing = await db.ClaimDocument.filter({ claim_id: claim.id });
+  const filled = new Set<string>((existing || []).map((d: any) => d.item_key));
+  const day = String(receivedIso || new Date().toISOString()).slice(0, 10);
+  const lines: string[] = [];
+  const patch: any = {};
+  for (const d of docs) {
+    const slot = docSlotFor(d.name, subject, docs.length === 1, filled);
+    if (!slot) { lines.push(`${d.name}: in Docs, not sorted`); continue; }
+    const dateField = DOC_DATE_FIELD[slot];
+    const setDate = dateField && !claim[dateField] && !patch[dateField];
+    if (setDate) patch[dateField] = day;
+    await db.ClaimDocument.create({
+      claim_id: claim.id, item_key: slot, file_url: d.ref, file_name: d.name,
+      uploaded_by_email: 'email-filing', uploaded_by_name: 'Email filing', uploaded_at: new Date().toISOString(), source: 'email',
+      ...(setDate ? { date_set_field: dateField, date_set_value: day } : {}),
+    });
+    filled.add(slot);
+    lines.push(`${d.name}: ${DOC_LABEL[slot]}${setDate ? ` (date set ${day.split('-').reverse().join('/')})` : ''}`);
+  }
+  if (lines.some((l) => !l.endsWith('not sorted'))) {
+    const all = await db.ClaimDocument.filter({ claim_id: claim.id });
+    const counts = computeChecklistCounts(all, claim.doc_checklist_status || {});
+    patch.doc_checklist_received = counts.received;
+    patch.doc_checklist_total = counts.total;
+  }
+  // The claim's status rules run in the app: ask it to apply them next time the claim opens.
+  if (Object.keys(patch).some((k) => Object.values(DOC_DATE_FIELD).includes(k))) patch.status_rules_pending = true;
+  return { lines, patch };
 }
 
 function trackingClosed(c: any) {
@@ -166,7 +212,9 @@ async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, cl
   const from = m?.from?.emailAddress?.address || '';
   const fromName = m?.from?.emailAddress?.name || from;
   const { type, party } = updateTypeFor(from, claim, ctx.dir);
-  const attachments = await saveAttachments(base44, mailbox, m);
+  const saved = await saveAttachments(base44, mailbox, m);
+  const attachments = saved.map((s) => s.ref);
+  const sorted = await sortIntoChecklist(db, claim, saved, m.subject || '', m.receivedDateTime);
 
   const lines = [
     `EMAIL FROM ${fromName}${fromName !== from ? ` <${from}>` : ''} → ${mailbox}`,
@@ -174,7 +222,7 @@ async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, cl
     '',
     tidyBody(bodyText(m)),
   ];
-  if (attachments.length) lines.push('', `Attachments saved to Docs: ${attachments.length}`);
+  if (attachments.length) lines.push('', `Attachments saved to Docs: ${attachments.length}`, ...sorted.lines.map((l) => `• ${l}`));
 
   const update = await db.ClaimUpdate.create({
     claim_id: claim.id,
@@ -188,7 +236,7 @@ async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, cl
   });
 
   const now = new Date();
-  const patch: any = {};
+  const patch: any = { ...sorted.patch };
   if (attachments.length) patch.file_urls = [...(Array.isArray(claim.file_urls) ? claim.file_urls : []), ...attachments];
   // An incoming update resets the 48-hour case timer, as it does when logged by hand.
   if (trackingClosed(claim)) patch.update_status_flag = 'Gray';
@@ -223,6 +271,9 @@ function unmatchedRecord(mailbox: string, m: any, reason: string, candidates: an
 async function decide(db: any, ctx: any, m: any) {
   const from = m?.from?.emailAddress?.address || '';
   if (SKIP_SENDERS.test(from)) return { skip: true, reason: 'Flowmotive or automatic sender' };
+  if (isInvoiceEmail(m.subject || '', await attachmentNames((m as any)._mailbox, m))) {
+    return { skip: true, invoice: true, reason: 'Invoice: left in the inbox, unread, for you' };
+  }
   const thread = await threadClaim(db, m.conversationId);
   const result = matchEmail(ctx.index, m.subject || '', m.bodyPreview || '', thread);
   if (result.kind !== 'none') return { result };
@@ -291,7 +342,7 @@ Deno.serve(async (req) => {
         m._mailbox = mailbox;
         const d: any = await decide(db, ctx, m);
         const from = m?.from?.emailAddress?.address || '';
-        let outcome = 'skip', claim = null, type = '';
+        let outcome = d.invoice ? 'invoice' : 'skip', claim = null, type = '';
         if (!d.skip) {
           if (d.result.kind === 'match') { outcome = 'file'; claim = d.result.claim; type = updateTypeFor(from, claim, ctx.dir).type; }
           else outcome = d.result.kind === 'ambiguous' ? 'ambiguous' : 'unfiled';
@@ -323,7 +374,11 @@ Deno.serve(async (req) => {
         if (seen?.length) continue;
         try {
           const d: any = await decide(db, ctx, m);
-          if (d.skip) { skipped++; continue; }
+          if (d.skip) {
+            skipped++;
+            await db.EmailMessage.create({ ...unmatchedRecord(mb, m, d.reason), status: 'skipped' });
+            continue;
+          }
           if (d.result.kind === 'match') {
             await db.EmailMessage.create(await fileEmail(base44, ctx, mb, m, d.result.claim, d.result.reason, 'auto'));
             filed++;

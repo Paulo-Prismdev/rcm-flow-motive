@@ -49,7 +49,7 @@
         "unmatched",
         "dismissed"
       ],
-      "description": "filed: logged on a claim; unmatched: waiting in the Unfiled emails tray; dismissed: a person said it isn't for a claim"
+      "description": "filed: logged on a claim; unmatched: waiting in the Unfiled emails tray; dismissed: a person said it isn't for a claim; skipped: left alone on purpose (invoices, automatic senders)"
     },
     "claim_id": {
       "type": "string",

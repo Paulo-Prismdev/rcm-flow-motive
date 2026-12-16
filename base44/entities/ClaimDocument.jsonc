@@ -59,8 +59,7 @@
       "enum": [
         "manual",
         "instruction_pdf",
-        "backfill"
-      ],
+        "backfill", "email"],
       "default": "manual",
       "description": "How this document record was created"
     },
