@@ -23,7 +23,7 @@ const isImageUrl = (url) => !isPrivateRef(url) && /\.(jpe?g|png|gif|webp|bmp|svg
 
 const UPDATE_TYPE_COLORS = {
   "Client Communication": "bg-info", "Bodyshop Communication": "bg-success",
-  "Insurer Communication": "bg-warning", "Referrer Response": "bg-warning", "Credit Repair Communication": "bg-danger",
+  "Insurer Communication": "bg-warning", "Referrer Response": "bg-warning", "Credit Repair Communication": "bg-danger", "Witness Communication": "bg-teal-600",
   "Action Taken": "bg-info", "Awaiting Information": "bg-warning",
   "Documentation Received": "bg-success", "Parts Update": "bg-pink-500",
   "Repair Progress": "bg-info", "Quality Check": "bg-success",

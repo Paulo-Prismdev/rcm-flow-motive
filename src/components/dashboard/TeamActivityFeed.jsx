@@ -10,6 +10,7 @@ const TYPE_COLORS = {
   'Insurer Communication': 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
   'Referrer Communication': 'bg-warning-bg text-warning-fg',
   'Credit Repair Communication': 'bg-danger-bg text-danger-fg',
+  'Witness Communication': 'bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300',
   'Parts': 'bg-warning-bg text-warning-fg',
   'Other': 'bg-muted text-muted-foreground',
 };

@@ -12,7 +12,7 @@ import { useClaimWitnesses } from '@/components/shared/claimWitnesses';
  * selector can filter by the chosen platform.
  * Returns [{ id, label, detail, sublabel, kind }]
  */
-function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses = []) {
+function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, insurerRecords = {}, witnesses = []) {
   const contacts = [];
   if (!claim) return contacts;
 
@@ -106,13 +106,13 @@ function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, c
         pushInsurer('ins', insurer, target.name, target.kind === 'tp_insurer' ? 'Third party insurer' : "Client's insurer");
       }
     }
-    // The other insurer too: the claim type may have changed, so earlier calls could
-    // have been to the client's insurer (or the third party's).
-    const otherName = target?.kind === 'tp_insurer' ? claim.insurer : claim.tp_insurer;
-    const otherRole = target?.kind === 'tp_insurer' ? "Client's insurer" : 'Third party insurer';
-    if (otherName && otherName.toLowerCase() !== (target?.name || '').toLowerCase()) {
-      pushInsurer('ins2', otherInsurer, otherName, otherRole);
-    }
+    // Both insurers are always offered: the claim type may have changed, so earlier
+    // calls could have been to the client's insurer or the third party's.
+    const done = (target?.kind === 'client_insurer' || target?.kind === 'tp_insurer') ? (target.name || '').toLowerCase() : '';
+    [['ins-client', claim.insurer, insurerRecords.client, "Client's insurer"],
+     ['ins-tp', claim.tp_insurer, insurerRecords.tp, 'Third party insurer']].forEach(([prefix, name, rec, role]) => {
+      if (name && name.toLowerCase() !== done) pushInsurer(prefix, rec, name, role);
+    });
   } else if (updateType === 'Witness Communication') {
     witnesses.forEach((w, i) => {
       const n = w.witness_name || `Witness ${i + 1}`;
@@ -232,14 +232,14 @@ export default function UpdateContactSelector({ claim, updateType, platform, val
 
   const findInsurer = (name) => (name ? insurers.find((i) => i.name?.toLowerCase() === name.toLowerCase()) || null : null);
   const insurer = useMemo(() => findInsurer(insurerNameForClaim), [insurers, insurerNameForClaim]);
-  const otherInsurer = useMemo(
-    () => findInsurer(liaiseTarget?.kind === 'tp_insurer' ? claim?.insurer : claim?.tp_insurer),
-    [insurers, liaiseTarget?.kind, claim?.insurer, claim?.tp_insurer],
+  const insurerRecords = useMemo(
+    () => ({ client: findInsurer(claim?.insurer), tp: findInsurer(claim?.tp_insurer) }),
+    [insurers, claim?.insurer, claim?.tp_insurer],
   );
 
   const allContacts = useMemo(
-    () => buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses),
-    [updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses]
+    () => buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, insurerRecords, witnesses),
+    [updateType, claim, bodyshop, insurer, referrer, client, creditRepair, insurerRecords, witnesses]
   );
 
   // Filter to only the kinds relevant to the chosen platform.

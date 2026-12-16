@@ -36,7 +36,7 @@ const CopyTextButton = ({ text }) => {
 const UPDATE_TYPE_COLORS = {
   "Status Change": "bg-purple-500", "Client Communication": "bg-info",
   "Bodyshop Communication": "bg-success", "Insurer Communication": "bg-warning",
-  "Referrer Response": "bg-warning", "Credit Repair Communication": "bg-danger", "Action Taken": "bg-info",
+  "Referrer Response": "bg-warning", "Credit Repair Communication": "bg-danger", "Witness Communication": "bg-teal-600", "Action Taken": "bg-info",
   "Awaiting Information": "bg-warning", "Documentation Received": "bg-success",
   "Parts Update": "bg-pink-500", "Repair Progress": "bg-info",
   "Quality Check": "bg-success", "Other": "bg-neutral"
