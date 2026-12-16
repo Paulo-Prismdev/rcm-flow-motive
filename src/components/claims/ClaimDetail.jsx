@@ -969,6 +969,9 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     }
 
     queryClient.invalidateQueries({ queryKey: ['activityLogs', claim.id] });
+    // The updates window reads the claim on its own: refresh it, so a change made here
+    // (claim type, insurer…) shows there straight away.
+    queryClient.invalidateQueries({ queryKey: ['claim', claim.id] });
     return true;
   };
 
