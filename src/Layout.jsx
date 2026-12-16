@@ -65,7 +65,7 @@ const allDepartments = [
 { name: "Dashboard", url: createPageUrl("Dashboard"), icon: LayoutDashboard, permission: "Dashboard" },
 { name: "Repairs", url: createPageUrl("Claims"), icon: FileText, permission: "Claims" },
 { name: "My tasks", url: createPageUrl("Tasks"), icon: CheckSquare, permission: "Claims" },
-{ name: "Unfiled emails", url: createPageUrl("UnfiledEmails"), icon: Inbox, permission: "Claims" },
+{ name: "Email queue", url: createPageUrl("EmailQueue"), icon: Inbox, permission: "Claims" },
 { name: "Estimating", url: createPageUrl("Estimating"), icon: Calculator, permission: "Estimating" },
 { name: "Engineering", url: createPageUrl("Engineering"), icon: Wrench, permission: "Engineering" },
 { name: "Parts", url: createPageUrl("Parts"), icon: Package, permission: "Parts" },

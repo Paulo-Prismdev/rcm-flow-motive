@@ -43,6 +43,14 @@ export default function EmailFilingPanel() {
     } catch (e) { notifyError("Couldn't change that", e); } finally { setBusy(""); }
   };
 
+  const setStyle = async (address, style) => {
+    setBusy(`style:${address}`);
+    try {
+      await call({ action: "saveConfig", mailboxes: { [address]: { style } } });
+      queryClient.invalidateQueries({ queryKey: ["emailFilingConfig"] });
+    } catch (e) { notifyError("Couldn't change that", e); } finally { setBusy(""); }
+  };
+
   const runPreview = async (address) => {
     setBusy(`preview:${address}`);
     try { setPreview(await call({ action: "preview", mailbox: address, days: 3 })); }
@@ -53,7 +61,7 @@ export default function EmailFilingPanel() {
     setBusy("run");
     try {
       const d = await call({ action: "run" });
-      const s = (d.summary || []).map((x) => `${x.mailbox}: ${x.filed} filed, ${x.unmatched} to the tray${x.failed ? `, ${x.failed} failed` : ""}`).join(" · ");
+      const s = (d.summary || []).map((x) => `${x.mailbox}: ${x.filed} filed, ${x.sent_logged || 0} sent logged, ${x.unmatched} unfiled${x.failed ? `, ${x.failed} failed` : ""}`).join(" · ");
       notify("Checked", s || d.message || "Nothing new");
       queryClient.invalidateQueries({ queryKey: ["emailMessages"] });
     } catch (e) { notifyError("Run failed", e); } finally { setBusy(""); }
@@ -65,9 +73,10 @@ export default function EmailFilingPanel() {
         <h3 className="text-sm font-semibold">Email filing</h3>
         <p className="text-sm text-muted-foreground">
           Live mailboxes are checked every few minutes. An email naming a claim (its CLM number, reg or a claim reference),
-          or replying in a thread already filed, is logged on that claim with its attachments, then marked read and moved
-          to <b>Filed</b> in Outlook. Estimates and authorities go into the claim's document checklist and fill their Key Date.
-          Invoice emails are left in the inbox, unread, for you. Anything else stays in the inbox and goes to <b>Unfiled emails</b>. Nothing is deleted.
+          or replying in a thread already filed, is logged on that claim with its attachments and goes in the <b>Email queue</b>
+          to deal with. In Outlook it gets a Filed tag; <b>Move to Filed</b> also marks it read and moves it, <b>Tag only</b> leaves
+          it in the inbox, unread. Emails you send from Outlook about a claim are logged on it too, and a reply clears the queue item. Estimates and authorities go into the claim's document checklist and fill their Key Date.
+          Invoice emails are left in the inbox, unread, for you. Anything else stays in the inbox and goes to the queue's <b>Unfiled</b> tab. Nothing is deleted.
           Use <b>Preview</b> first: it shows what would happen to the last 3 days' emails and changes nothing.
         </p>
       </div>
@@ -84,6 +93,15 @@ export default function EmailFilingPanel() {
                 <div className="text-xs text-muted-foreground">
                   {mode === "live" ? `Live since ${fmt(config[b.address]?.live_since)}` : "Off"}
                 </div>
+              </div>
+              <div role="group" aria-label={`What happens in Outlook for ${b.address}`} className="inline-flex rounded-lg bg-muted p-0.5" title="Move: mark read and move to Filed. Tag only: leave it in the inbox, unread, with just a Filed tag.">
+                {[["move", "Move to Filed"], ["tag", "Tag only"]].map(([s, label]) => {
+                  const style = config[b.address]?.style || "tag";
+                  return (
+                    <button key={s} type="button" disabled={!!busy} onClick={() => style !== s && setStyle(b.address, s)} aria-pressed={style === s}
+                      className={`h-7 px-2.5 rounded-md text-xs font-medium ${style === s ? "bg-card shadow-card" : "text-muted-foreground"}`}>{label}</button>
+                  );
+                })}
               </div>
               <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!!busy} onClick={() => runPreview(b.address)}>
                 {busy === `preview:${b.address}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />} Preview
