@@ -461,7 +461,8 @@ Deno.serve(async (req) => {
     }
     return Response.json({ ok: true, summary });
   } catch (error: any) {
-    console.error('emailInbox error:', error?.message);
-    return Response.json({ error: error?.message || 'The email run failed' }, { status: 500 });
+    const detail = error?.response?.data ? JSON.stringify(error.response.data).slice(0, 500) : '';
+    console.error('emailInbox error:', error?.message, detail, error?.config?.url || '', String(error?.stack || '').split('\n').slice(0, 4).join(' | '));
+    return Response.json({ error: `${error?.message || 'The email run failed'}${detail ? ` — ${detail}` : ''}` }, { status: 500 });
   }
 });
