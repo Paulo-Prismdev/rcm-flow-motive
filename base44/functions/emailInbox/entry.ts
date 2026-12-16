@@ -9,18 +9,26 @@ import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts
  * Files emails from the Microsoft 365 mailboxes onto claims.
  *
  * Actions (POST body { action, ... }):
- *   config            → the filing settings (which mailboxes are live)
- *   saveConfig        → { mailboxes: { [address]: { mode: 'off' | 'live' } } }
- *   preview           → { mailbox, days } what would happen to recent inbox emails. Changes nothing.
- *   run               → files new emails in every live mailbox (the scheduled job calls this)
- *   assign            → { email_id, claim_id } files an Unfiled email to the claim a person chose
- *   dismiss           → { email_id } takes an email out of the Unfiled tray (left in Outlook as it is)
+ *   config      → the filing settings
+ *   saveConfig  → { mailboxes: { [address]: { mode?: 'off'|'live', style?: 'move'|'tag' } } }
+ *   preview     → { mailbox, days } what would happen to recent inbox emails. Changes nothing.
+ *   run         → files new emails in every live mailbox (the scheduled job calls this)
+ *   assign      → { email_id, claim_id } files an Unfiled email to the claim a person chose
+ *   dismiss     → { email_id } takes an email out of the Unfiled tray
+ *   setAction   → { email_id, action_status: 'done'|'no_action'|'later'|'open', action_due? }
  *
- * Filing an email: logged on the claim as an incoming update (type from the sender),
- * attachments saved to the claim's Docs, the case timer reset, then in Outlook it is
- * marked read, categorised "Flowmotive: Filed" + the claim number and moved to a
- * "Filed" folder. An email no claim could be found for is left in the inbox untouched
- * and listed in the Unfiled emails tray. Nothing is ever deleted.
+ * Incoming email (inbox) naming a claim: logged on the claim as an incoming update,
+ * attachments to Docs (estimates and authorities into the checklist), case timer reset,
+ * and it becomes a "To deal with" item until someone deals with it. In Outlook it is
+ * categorised "Flowmotive: Filed" + the claim number; a mailbox set to "move" (info@)
+ * also has it marked read and moved to a Filed folder, a "tag" mailbox (personal
+ * inboxes) is left exactly as it was apart from the tag.
+ *
+ * Outgoing email (Sent Items) about a claim: logged on the claim as an outgoing update,
+ * so replies sent from Outlook are on the record, and any "To deal with" item in the
+ * same thread is closed as dealt with.
+ *
+ * Invoices are left in the inbox, unread and untouched. Nothing is ever deleted.
  */
 
 const CONFIG_KEY = 'email_filing';
@@ -29,8 +37,10 @@ const FILED_FOLDER = 'Filed';
 const PER_RUN = 15;
 const MAX_ATTACHMENT = 15 * 1024 * 1024;
 const SKIP_SENDERS = /@updates\.rcmautomotive\.co\.uk$|^(no-?reply|mailer-daemon|postmaster)@/i;
+const OWN_DOMAIN = /@(rcmautomotive\.co\.uk|rcmltd\.co\.uk)$/i;
 const TEXT = { Prefer: 'outlook.body-content-type="text"' };
-const LIST_FIELDS = 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,internetMessageId,conversationId,hasAttachments,bodyPreview,categories';
+const LIST_FIELDS = 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,internetMessageId,conversationId,hasAttachments,bodyPreview,categories';
+const DEFAULT_STYLE: Record<string, string> = { 'info@rcmautomotive.co.uk': 'move' };
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const enc = encodeURIComponent;
@@ -40,7 +50,9 @@ async function loadConfig(db: any) {
   let value: any = {};
   try { value = JSON.parse(rows?.[0]?.config_value || '{}'); } catch { value = {}; }
   value.mailboxes = value.mailboxes || {};
-  for (const b of MAILBOXES) value.mailboxes[b.address] = { mode: 'off', ...(value.mailboxes[b.address] || {}) };
+  for (const b of MAILBOXES) {
+    value.mailboxes[b.address] = { mode: 'off', style: DEFAULT_STYLE[b.address] || 'tag', ...(value.mailboxes[b.address] || {}) };
+  }
   return { row: rows?.[0] || null, value };
 }
 
@@ -88,9 +100,10 @@ async function threadClaim(db: any, conversationId: string) {
   return prior?.[0]?.claim_id || null;
 }
 
-async function inboxMessages(mailbox: string, sinceIso: string, top = PER_RUN) {
-  const filter = enc(`receivedDateTime ge ${sinceIso}`);
-  const data = await graph(`/users/${enc(mailbox)}/mailFolders/inbox/messages?$filter=${filter}&$orderby=receivedDateTime asc&$top=${top}&$select=${LIST_FIELDS}`);
+async function folderMessages(mailbox: string, folder: 'inbox' | 'sentitems', sinceIso: string, top = PER_RUN) {
+  const dateField = folder === 'sentitems' ? 'sentDateTime' : 'receivedDateTime';
+  const filter = enc(`${dateField} ge ${sinceIso}`);
+  const data = await graph(`/users/${enc(mailbox)}/mailFolders/${folder}/messages?$filter=${filter}&$orderby=${dateField} asc&$top=${top}&$select=${LIST_FIELDS}`);
   return data?.value || [];
 }
 
@@ -99,10 +112,7 @@ async function fullMessage(mailbox: string, id: string) {
 }
 
 const addressesOf = (list: any[]) => (list || []).map((r: any) => r?.emailAddress?.address).filter(Boolean).join(', ');
-
-function bodyText(m: any) {
-  return String(m?.uniqueBody?.content || m?.body?.content || m?.bodyPreview || '');
-}
+const bodyText = (m: any) => String(m?.uniqueBody?.content || m?.body?.content || m?.bodyPreview || '');
 
 // ── Outlook housekeeping ──
 const folderCache = new Map<string, string>();
@@ -125,10 +135,14 @@ async function ensureCategory(mailbox: string) {
 }
 
 const categoryDone = new Set<string>();
-async function tidyInOutlook(mailbox: string, m: any, jobNumber: string) {
+/** "move" mailboxes: tag, mark read, move to Filed. "tag" mailboxes: tag only, left where and as it was. */
+async function tidyInOutlook(mailbox: string, m: any, jobNumber: string, style: string) {
   if (!categoryDone.has(mailbox)) { categoryDone.add(mailbox); await ensureCategory(mailbox); }
   const categories = [...new Set([...(m.categories || []), FILED_CATEGORY, jobNumber].filter(Boolean))];
-  await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true, categories }) });
+  await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}`, {
+    method: 'PATCH', body: JSON.stringify(style === 'move' ? { isRead: true, categories } : { categories }),
+  });
+  if (style !== 'move') return m.id;
   const dest = await filedFolderId(mailbox);
   const moved = await graph(`/users/${enc(mailbox)}/messages/${enc(m.id)}/move`, { method: 'POST', body: JSON.stringify({ destinationId: dest }) });
   return moved?.id || m.id;
@@ -161,11 +175,7 @@ async function attachmentNames(mailbox: string, m: any): Promise<string[]> {
   return (list?.value || []).filter((a: any) => !a.isInline).map((a: any) => String(a.name || ''));
 }
 
-/**
- * Puts estimates and authorities into the claim's document checklist (they stay in
- * Docs as well) and fills the Key Date each one supplies when it is still empty.
- * Returns what was sorted, for the update text, and the claim fields to change.
- */
+/** Estimates and authorities into the checklist (they stay in Docs too); fills empty Key Dates. */
 async function sortIntoChecklist(db: any, claim: any, saved: { ref: string; name: string }[], subject: string, receivedIso: string) {
   const docs = saved.filter((s) => /\.(pdf|docx?|xlsx?|tiff?)$/i.test(s.name));
   if (!docs.length) return { lines: [] as string[], patch: {} as any };
@@ -194,7 +204,6 @@ async function sortIntoChecklist(db: any, claim: any, saved: { ref: string; name
     patch.doc_checklist_received = counts.received;
     patch.doc_checklist_total = counts.total;
   }
-  // The claim's status rules run in the app: ask it to apply them next time the claim opens.
   if (Object.keys(patch).some((k) => Object.values(DOC_DATE_FIELD).includes(k))) patch.status_rules_pending = true;
   return { lines, patch };
 }
@@ -205,8 +214,25 @@ function trackingClosed(c: any) {
   return ['Invoiced', 'Invoice Paid'].includes(c.invoice_status);
 }
 
-/** Files one email onto a claim. Returns the EmailMessage fields to store. */
-async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, claim: any, reason: string, filedBy: string) {
+const timerPatch = (claim: any, now: Date, which: 'case' | 'client') => {
+  if (trackingClosed(claim)) return which === 'case' ? { update_status_flag: 'Gray' } : { client_comm_status_flag: 'Gray' };
+  const due = new Date(now.getTime() + 48 * 3600 * 1000).toISOString();
+  return which === 'case'
+    ? { last_updated_at: now.toISOString(), next_update_due_at: due, update_status_flag: 'Green' }
+    : { last_client_comm_at: now.toISOString(), next_client_comm_due_at: due, client_comm_status_flag: 'Green' };
+};
+
+function baseRecord(mailbox: string, m: any) {
+  return {
+    mailbox, internet_message_id: m.internetMessageId, graph_message_id: m.id, conversation_id: m.conversationId || '',
+    subject: clip(m.subject, 300), from_address: m?.from?.emailAddress?.address || '', from_name: clip(m?.from?.emailAddress?.name, 150),
+    to_addresses: clip([addressesOf(m.toRecipients), addressesOf(m.ccRecipients)].filter(Boolean).join(', '), 500),
+    received_at: m.receivedDateTime || m.sentDateTime, body_preview: clip(m.bodyPreview, 400), has_attachments: !!m.hasAttachments,
+  };
+}
+
+/** Files one incoming email onto a claim. Returns the EmailMessage fields to store. */
+async function fileIncoming(base44: any, ctx: any, mailbox: string, style: string, listed: any, claim: any, reason: string, filedBy: string) {
   const db = base44.asServiceRole.entities;
   const m = await fullMessage(mailbox, listed.id);
   const from = m?.from?.emailAddress?.address || '';
@@ -225,60 +251,78 @@ async function fileEmail(base44: any, ctx: any, mailbox: string, listed: any, cl
   if (attachments.length) lines.push('', `Attachments saved to Docs: ${attachments.length}`, ...sorted.lines.map((l) => `• ${l}`));
 
   const update = await db.ClaimUpdate.create({
-    claim_id: claim.id,
-    update_type: type,
-    direction: 'Incoming',
-    platform: 'E-Mail',
-    contacted_party_name: party || fromName,
-    contacted_party_detail: from,
-    description: lines.join('\n'),
-    file_urls: attachments,
+    claim_id: claim.id, update_type: type, direction: 'Incoming', platform: 'E-Mail',
+    contacted_party_name: party || fromName, contacted_party_detail: from, description: lines.join('\n'), file_urls: attachments,
   });
 
   const now = new Date();
-  const patch: any = { ...sorted.patch };
+  const patch: any = { ...sorted.patch, ...timerPatch(claim, now, 'case') };
   if (attachments.length) patch.file_urls = [...(Array.isArray(claim.file_urls) ? claim.file_urls : []), ...attachments];
-  // An incoming update resets the 48-hour case timer, as it does when logged by hand.
-  if (trackingClosed(claim)) patch.update_status_flag = 'Gray';
-  else Object.assign(patch, { last_updated_at: now.toISOString(), next_update_due_at: new Date(now.getTime() + 48 * 3600 * 1000).toISOString(), update_status_flag: 'Green' });
   if (type === 'Bodyshop Communication') patch.unread_bodyshop_update = true;
-  if (Object.keys(patch).length) await db.Claim.update(claim.id, patch);
+  await db.Claim.update(claim.id, patch);
   if (patch.file_urls) claim.file_urls = patch.file_urls;
 
   let graphId = m.id;
-  try { graphId = await tidyInOutlook(mailbox, m, claim.job_number); } catch (e: any) { console.warn('Outlook tidy failed:', e?.message); }
+  try { graphId = await tidyInOutlook(mailbox, m, claim.job_number, style); } catch (e: any) { console.warn('Outlook tidy failed:', e?.message); }
 
   return {
-    mailbox, internet_message_id: m.internetMessageId || listed.internetMessageId, graph_message_id: graphId,
-    conversation_id: m.conversationId || '', subject: clip(m.subject, 300), from_address: from, from_name: clip(fromName, 150),
-    to_addresses: clip([addressesOf(m.toRecipients), addressesOf(m.ccRecipients)].filter(Boolean).join(', '), 500),
-    received_at: m.receivedDateTime, body_preview: clip(m.bodyPreview, 400), has_attachments: !!m.hasAttachments,
+    ...baseRecord(mailbox, m), graph_message_id: graphId, direction: 'incoming',
     status: 'filed', claim_id: claim.id, job_number: claim.job_number || '', match_reason: reason, candidate_claim_ids: [],
     update_type: type, claim_update_id: update?.id || '', attachment_refs: attachments, filed_by: filedBy, filed_at: now.toISOString(),
+    action_status: 'open',
   };
 }
 
-function unmatchedRecord(mailbox: string, m: any, reason: string, candidates: any[] = []) {
+/** Logs one email sent from Outlook onto its claim, and closes the thread's To deal with items. */
+async function fileOutgoing(base44: any, ctx: any, mailbox: string, listed: any, claim: any, reason: string) {
+  const db = base44.asServiceRole.entities;
+  const m = await fullMessage(mailbox, listed.id);
+  const recipients = [...(m.toRecipients || []), ...(m.ccRecipients || [])].map((r: any) => r?.emailAddress?.address).filter(Boolean);
+  const external = recipients.find((a: string) => !OWN_DOMAIN.test(a)) || recipients[0] || '';
+  const { type, party } = updateTypeFor(external, claim, ctx.dir);
+  const names = m.hasAttachments ? await attachmentNames(mailbox, m) : [];
+
+  const lines = [
+    `EMAIL SENT from ${mailbox} → ${recipients.join(', ')}`,
+    `Subject: ${clip(m.subject, 300) || '(no subject)'}`,
+    '',
+    tidyBody(bodyText(m)),
+  ];
+  if (names.length) lines.push('', `Attachments sent: ${names.join(', ')}`);
+
+  const update = await db.ClaimUpdate.create({
+    claim_id: claim.id, update_type: type === 'General Update' ? 'Other' : type, direction: 'Outgoing', platform: 'E-Mail',
+    contacted_party_name: party || external, contacted_party_detail: recipients.join(', '), description: lines.join('\n'),
+  });
+
+  // Same timer rules as an update logged by hand: an outgoing client email resets both timers.
+  const now = new Date();
+  if (type === 'Client Communication') await db.Claim.update(claim.id, { ...timerPatch(claim, now, 'case'), ...timerPatch(claim, now, 'client') });
+
+  if (m.conversationId) {
+    const open = await db.EmailMessage.filter({ conversation_id: m.conversationId, action_status: 'open' });
+    for (const o of open || []) {
+      await db.EmailMessage.update(o.id, { action_status: 'done', resolved_by: `Replied from ${mailbox}`, resolved_at: now.toISOString() });
+    }
+  }
+
   return {
-    mailbox, internet_message_id: m.internetMessageId, graph_message_id: m.id, conversation_id: m.conversationId || '',
-    subject: clip(m.subject, 300), from_address: m?.from?.emailAddress?.address || '', from_name: clip(m?.from?.emailAddress?.name, 150),
-    to_addresses: clip([addressesOf(m.toRecipients), addressesOf(m.ccRecipients)].filter(Boolean).join(', '), 500),
-    received_at: m.receivedDateTime, body_preview: clip(m.bodyPreview, 400), has_attachments: !!m.hasAttachments,
-    status: 'unmatched', match_reason: reason, candidate_claim_ids: candidates.map((c) => c.id),
+    ...baseRecord(mailbox, m), direction: 'outgoing', status: 'filed', claim_id: claim.id, job_number: claim.job_number || '',
+    match_reason: reason, candidate_claim_ids: [], update_type: type, claim_update_id: update?.id || '', filed_by: 'auto',
+    filed_at: now.toISOString(), action_status: 'none',
   };
 }
 
-async function decide(db: any, ctx: any, m: any) {
+async function decide(db: any, ctx: any, mailbox: string, m: any, outgoing = false) {
   const from = m?.from?.emailAddress?.address || '';
-  if (SKIP_SENDERS.test(from)) return { skip: true, reason: 'Flowmotive or automatic sender' };
-  if (isInvoiceEmail(m.subject || '', await attachmentNames((m as any)._mailbox, m))) {
+  if (!outgoing && SKIP_SENDERS.test(from)) return { skip: true, reason: 'Flowmotive or automatic sender' };
+  if (!outgoing && isInvoiceEmail(m.subject || '', await attachmentNames(mailbox, m))) {
     return { skip: true, invoice: true, reason: 'Invoice: left in the inbox, unread, for you' };
   }
   const thread = await threadClaim(db, m.conversationId);
   const result = matchEmail(ctx.index, m.subject || '', m.bodyPreview || '', thread);
   if (result.kind !== 'none') return { result };
-  // The preview is short: look at the whole email before giving up.
-  const full = await fullMessage((m as any)._mailbox, m.id);
+  const full = await fullMessage(mailbox, m.id);
   return { result: matchEmail(ctx.index, m.subject || '', bodyText(full), thread) };
 }
 
@@ -301,14 +345,31 @@ Deno.serve(async (req) => {
     if (action === 'saveConfig') {
       const next = body?.mailboxes || {};
       for (const b of MAILBOXES) {
-        const mode = next[b.address]?.mode;
-        if (mode !== 'off' && mode !== 'live') continue;
         const cur = config.mailboxes[b.address];
-        if (mode === 'live' && cur.mode !== 'live') cur.live_since = new Date().toISOString();
-        cur.mode = mode;
+        const mode = next[b.address]?.mode;
+        if (mode === 'off' || mode === 'live') {
+          if (mode === 'live' && cur.mode !== 'live') cur.live_since = new Date().toISOString();
+          cur.mode = mode;
+        }
+        const style = next[b.address]?.style;
+        if (style === 'move' || style === 'tag') cur.style = style;
       }
       await saveConfig(db, row, config);
       return Response.json({ config });
+    }
+
+    if (action === 'setAction') {
+      const rec = await db.EmailMessage.get(String(body?.email_id || '')).catch(() => null);
+      if (!rec) return Response.json({ error: 'Email not found' }, { status: 404 });
+      const status = String(body?.action_status || '');
+      if (!['open', 'done', 'no_action', 'later'].includes(status)) return Response.json({ error: 'Unknown action' }, { status: 400 });
+      const due = status === 'later' ? String(body?.action_due || '').slice(0, 10) : null;
+      if (status === 'later' && !due) return Response.json({ error: 'Pick a date' }, { status: 400 });
+      await db.EmailMessage.update(rec.id, {
+        action_status: status, action_due: due,
+        resolved_by: status === 'open' ? null : who, resolved_at: status === 'open' ? null : new Date().toISOString(),
+      });
+      return Response.json({ ok: true });
     }
 
     if (action === 'dismiss') {
@@ -325,8 +386,8 @@ Deno.serve(async (req) => {
       const claim = (await db.Claim.filter({ id: String(body?.claim_id || '') }))?.[0];
       if (!claim) return Response.json({ error: 'Claim not found' }, { status: 404 });
       const ctx = await loadContext(db);
-      const fields = await fileEmail(base44, ctx, rec.mailbox, { id: rec.graph_message_id, internetMessageId: rec.internet_message_id }, claim,
-        `Filed by hand by ${who}`, who);
+      const style = config.mailboxes[rec.mailbox]?.style || 'tag';
+      const fields = await fileIncoming(base44, ctx, rec.mailbox, style, { id: rec.graph_message_id }, claim, `Filed by hand by ${who}`, who);
       await db.EmailMessage.update(rec.id, fields);
       return Response.json({ ok: true, job_number: claim.job_number });
     }
@@ -336,11 +397,10 @@ Deno.serve(async (req) => {
       const days = Math.min(Math.max(Number(body?.days) || 3, 1), 14);
       const since = new Date(Date.now() - days * 86400000).toISOString();
       const ctx = await loadContext(db);
-      const msgs = (await inboxMessages(mailbox, since, 50)).reverse();
+      const msgs = (await folderMessages(mailbox, 'inbox', since, 50)).reverse();
       const out = [];
       for (const m of msgs) {
-        m._mailbox = mailbox;
-        const d: any = await decide(db, ctx, m);
+        const d: any = await decide(db, ctx, mailbox, m);
         const from = m?.from?.emailAddress?.address || '';
         let outcome = d.invoice ? 'invoice' : 'skip', claim = null, type = '';
         if (!d.skip) {
@@ -356,42 +416,48 @@ Deno.serve(async (req) => {
       return Response.json({ mailbox, days, results: out });
     }
 
-    // ── run: every live mailbox ──
+    // ── run: every live mailbox, inbox then Sent Items ──
     const live = MAILBOXES.filter((b) => config.mailboxes[b.address]?.mode === 'live');
-    if (!live.length) return Response.json({ ok: true, message: 'No mailbox is switched on', filed: 0, unmatched: 0 });
+    if (!live.length) return Response.json({ ok: true, message: 'No mailbox is switched on', summary: [] });
     const ctx = await loadContext(db);
     const summary: any[] = [];
     for (const box of live) {
       const mb = box.address;
-      const liveSince = config.mailboxes[mb].live_since || new Date().toISOString();
-      const last = (await db.EmailMessage.filter({ mailbox: mb }, '-received_at', 1))?.[0]?.received_at;
-      const since = last && last > liveSince ? last : liveSince;
-      let filed = 0, unmatched = 0, skipped = 0, failed = 0;
-      for (const m of await inboxMessages(mb, since)) {
-        m._mailbox = mb;
-        if (!m.internetMessageId) continue;
-        const seen = await db.EmailMessage.filter({ internet_message_id: m.internetMessageId, mailbox: mb }, undefined, 1);
-        if (seen?.length) continue;
-        try {
-          const d: any = await decide(db, ctx, m);
-          if (d.skip) {
-            skipped++;
-            await db.EmailMessage.create({ ...unmatchedRecord(mb, m, d.reason), status: 'skipped' });
-            continue;
+      const cfg = config.mailboxes[mb];
+      const liveSince = cfg.live_since || new Date().toISOString();
+      const counts = { mailbox: mb, filed: 0, unmatched: 0, skipped: 0, sent_logged: 0, failed: 0 };
+
+      for (const folder of ['inbox', 'sentitems'] as const) {
+        const outgoing = folder === 'sentitems';
+        const last = (await db.EmailMessage.filter({ mailbox: mb, direction: outgoing ? 'outgoing' : 'incoming' }, '-received_at', 1))?.[0]?.received_at;
+        const since = last && last > liveSince ? last : liveSince;
+        for (const m of await folderMessages(mb, folder, since)) {
+          if (!m.internetMessageId) continue;
+          const seen = await db.EmailMessage.filter({ internet_message_id: m.internetMessageId, mailbox: mb }, undefined, 1);
+          if (seen?.length) continue;
+          try {
+            const d: any = await decide(db, ctx, mb, m, outgoing);
+            const base = { ...baseRecord(mb, m), direction: outgoing ? 'outgoing' : 'incoming' };
+            if (d.skip) {
+              counts.skipped++;
+              await db.EmailMessage.create({ ...base, status: 'skipped', match_reason: d.reason, action_status: 'none' });
+            } else if (d.result.kind === 'match') {
+              if (outgoing) { await db.EmailMessage.create(await fileOutgoing(base44, ctx, mb, m, d.result.claim, d.result.reason)); counts.sent_logged++; }
+              else { await db.EmailMessage.create(await fileIncoming(base44, ctx, mb, cfg.style, m, d.result.claim, d.result.reason, 'auto')); counts.filed++; }
+            } else if (outgoing) {
+              // Sent email not about a claim (personal, admin): noted so it isn't checked again, never shown.
+              await db.EmailMessage.create({ ...base, status: 'skipped', match_reason: 'Sent email not about a claim', action_status: 'none' });
+            } else {
+              await db.EmailMessage.create({ ...base, status: 'unmatched', match_reason: d.result.reason, candidate_claim_ids: (d.result.candidates || []).map((c: any) => c.id), action_status: 'none' });
+              counts.unmatched++;
+            }
+          } catch (e: any) {
+            counts.failed++;
+            console.error(`emailInbox: ${mb} ${folder} "${clip(m.subject, 60)}":`, e?.message);
           }
-          if (d.result.kind === 'match') {
-            await db.EmailMessage.create(await fileEmail(base44, ctx, mb, m, d.result.claim, d.result.reason, 'auto'));
-            filed++;
-          } else {
-            await db.EmailMessage.create(unmatchedRecord(mb, m, d.result.reason, d.result.candidates || []));
-            unmatched++;
-          }
-        } catch (e: any) {
-          failed++;
-          console.error(`emailInbox: ${mb} "${clip(m.subject, 60)}":`, e?.message);
         }
       }
-      summary.push({ mailbox: mb, filed, unmatched, skipped, failed });
+      summary.push(counts);
     }
     return Response.json({ ok: true, summary });
   } catch (error: any) {
