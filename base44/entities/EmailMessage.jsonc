@@ -83,6 +83,15 @@
       },
       "description": "Attachments saved to the claim's Docs (private file references)"
     },
+    "direction": { "type": "string", "enum": ["incoming", "outgoing"], "description": "incoming: arrived in the inbox; outgoing: sent from Outlook (Sent Items)" },
+    "action_status": {
+      "type": "string",
+      "enum": ["open", "done", "no_action", "later", "none"],
+      "description": "For filed incoming emails: open = To deal with; done = dealt with (a reply in the thread closes it); no_action = nothing needed; later = snoozed to action_due; none = not a To deal with item"
+    },
+    "action_due": { "type": "string", "format": "date", "description": "When a snoozed (later) item comes back" },
+    "resolved_by": { "type": "string", "description": "Who or what closed the item, e.g. 'Replied from paul@…' or a person's email" },
+    "resolved_at": { "type": "string", "format": "date-time" },
     "filed_by": {
       "type": "string",
       "description": "'auto' when filed by the system, otherwise the person's email"
