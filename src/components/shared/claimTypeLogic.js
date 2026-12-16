@@ -91,6 +91,24 @@ export function getLiaiseTarget(claim) {
 }
 
 /**
+ * Who a communication update was with, when nobody was picked from the contacts:
+ * the party that type of update goes to on this claim. Insurer Communication follows
+ * the claim type (the third party's insurer on a 3rd Party Insurer Direct claim, the
+ * credit repair company, the third party or client paying), not always the client's insurer.
+ */
+export function defaultContactedParty(updateType, claim) {
+  if (!claim) return '';
+  switch (updateType) {
+    case 'Bodyshop Communication': return claim.bodyshop || '';
+    case 'Client Communication': return claim.client_name || '';
+    case 'Insurer Communication': return getLiaiseTarget(claim)?.name || claim.insurer || '';
+    case 'Referrer Communication': return claim.referrer || '';
+    case 'Credit Repair Communication': return claim.credit_repair_company_name || '';
+    default: return '';
+  }
+}
+
+/**
  * Update Types relevant to this claim, in display order.
  * Always includes Status Change, Client Communication, General Update, Other, Parts.
  * Conditionally includes Bodyshop / Insurer / Referrer / Credit Repair communication.

@@ -9,6 +9,7 @@ import { format } from 'date-fns';
 import ClaimUpdateForm from './ClaimUpdateForm';
 import { buildStatusChangeClaimUpdate, isUpdateTrackingClosed, resetsCaseTimer, resetsClientTimer } from '@/components/shared/claimStatusUpdate';
 import UpdateDirectionBadges from './UpdateDirectionBadges';
+import { defaultContactedParty } from '@/components/shared/claimTypeLogic';
 
 const CopyTextButton = ({ text }) => {
   const [copied, setCopied] = useState(false);
@@ -216,13 +217,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
                       {update.update_type}
                     </span>
                     {(() => {
-                      const partyName = update.contacted_party_name ||
-                        (update.update_type === 'Bodyshop Communication' && claim?.bodyshop) ||
-                        (update.update_type === 'Client Communication' && claim?.client_name) ||
-                        (update.update_type === 'Insurer Communication' && claim?.insurer) ||
-                        (update.update_type === 'Referrer Communication' && claim?.referrer) ||
-                        (update.update_type === 'Credit Repair Communication' && claim?.credit_repair_company_name) ||
-                        '';
+                      const partyName = update.contacted_party_name || defaultContactedParty(update.update_type, claim);
                       if (!partyName) return null;
                       return (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border">

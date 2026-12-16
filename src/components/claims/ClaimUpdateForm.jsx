@@ -13,7 +13,7 @@ import { buildStatusChangeClaimUpdate, buildStatusChangeRecord, isUpdateTracking
 import { completesClaim, completionBlockers, describeBlockers, countFlagged } from "@/components/shared/keyDates";
 import { createTagNotifications } from "@/components/shared/createTagNotifications";
 import UpdateContactSelector from "@/components/claims/UpdateContactSelector";
-import { getAvailableUpdateTypes } from "@/components/shared/claimTypeLogic";
+import { getAvailableUpdateTypes, defaultContactedParty } from "@/components/shared/claimTypeLogic";
 
 const UPDATE_TYPES = [
   "Status Change", "Client Communication", "Bodyshop Communication", "Insurer Communication",
@@ -275,7 +275,10 @@ export default function ClaimUpdateForm({
     let finalDescription = newUpdate.description;
     const contactedPartyName = isReferrer
       ? (currentUser?.user_type === 'client' ? claim?.client_name : claim?.referrer) || ''
-      : [...new Set(selectedContacts.map((c) => c.orgName).filter(Boolean))].join(', ');
+      : [...new Set(selectedContacts.map((c) => c.orgName).filter(Boolean))].join(', ')
+        // Nobody picked: record who this type of update goes to on the claim as it is now,
+        // so the note keeps the right party even if the claim type changes later.
+        || defaultContactedParty(newUpdate.update_type, claim);
     const contactedPartyDetail = isReferrer
       ? (currentUser?.user_type === 'client' ? claim?.client_email : claim?.referrer_email) || ''
       : selectedContacts.map((c) => c.detail).join(', ');
