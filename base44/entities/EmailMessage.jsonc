@@ -1,0 +1,119 @@
+{
+  "name": "EmailMessage",
+  "type": "object",
+  "properties": {
+    "mailbox": {
+      "type": "string",
+      "description": "Which Microsoft 365 mailbox it arrived in, e.g. info@rcmautomotive.co.uk"
+    },
+    "internet_message_id": {
+      "type": "string",
+      "description": "The email's own Message-ID header: stays the same when the email is moved between folders"
+    },
+    "graph_message_id": {
+      "type": "string",
+      "description": "Microsoft Graph id of the email where it is now (changes when it is moved)"
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Microsoft's thread id, so replies follow the claim their thread was filed to"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "from_address": {
+      "type": "string"
+    },
+    "from_name": {
+      "type": "string"
+    },
+    "to_addresses": {
+      "type": "string",
+      "description": "To and Cc addresses, comma separated"
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "body_preview": {
+      "type": "string",
+      "description": "The first few hundred characters, for the Unfiled emails tray"
+    },
+    "has_attachments": {
+      "type": "boolean"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "filed",
+        "unmatched",
+        "dismissed"
+      ],
+      "description": "filed: logged on a claim; unmatched: waiting in the Unfiled emails tray; dismissed: a person said it isn't for a claim"
+    },
+    "claim_id": {
+      "type": "string",
+      "description": "The claim it was filed to"
+    },
+    "job_number": {
+      "type": "string"
+    },
+    "match_reason": {
+      "type": "string",
+      "description": "Why it was filed to that claim, e.g. 'Reg MJ16KYE in the subject', or why it could not be"
+    },
+    "candidate_claim_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Claims it could belong to when more than one matched"
+    },
+    "update_type": {
+      "type": "string",
+      "description": "The update type it was logged as"
+    },
+    "claim_update_id": {
+      "type": "string"
+    },
+    "attachment_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Attachments saved to the claim's Docs (private file references)"
+    },
+    "filed_by": {
+      "type": "string",
+      "description": "'auto' when filed by the system, otherwise the person's email"
+    },
+    "filed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "mailbox",
+    "internet_message_id",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$and": [
+        {
+          "user_condition": {
+            "data.user_type": "internal"
+          }
+        },
+        {
+          "user_condition": {
+            "data.twofa_verified": true
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
