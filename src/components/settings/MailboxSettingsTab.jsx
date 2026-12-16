@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import EmailFilingPanel from "./EmailFilingPanel";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, Loader2, PlugZap } from "lucide-react";
@@ -87,6 +88,8 @@ export default function MailboxSettingsTab() {
         {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlugZap className="w-4 h-4" />}
         {running ? "Testing…" : "Test connections"}
       </Button>
+
+      <EmailFilingPanel />
     </div>
   );
 }
