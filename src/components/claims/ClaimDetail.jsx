@@ -985,6 +985,15 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     if (patch) handleUpdate({ ...claim, ...patch }, { skipClaimUpdateLog: true });
   }, [claim.id, insurers.length, isInternalUser]);
 
+  // Email filing filled a Key Date (an estimate or authority arrived by email): apply
+  // the status rules now, as if the date had been typed here, then clear the flag.
+  const statusRulesRunFor = useRef(null);
+  useEffect(() => {
+    if (!isInternalUser || !canEdit || !claim.status_rules_pending || statusRulesRunFor.current === claim.id) return;
+    statusRulesRunFor.current = claim.id;
+    handleUpdate({ ...claim, status_rules_pending: false });
+  }, [claim.id, claim.status_rules_pending, isInternalUser, canEdit]);
+
   const archiveMutation = useMutation({
     mutationFn: () => base44.entities.Claim.update(claim.id, { archived: !claim.archived }),
     onSuccess: (updatedClaim) => {

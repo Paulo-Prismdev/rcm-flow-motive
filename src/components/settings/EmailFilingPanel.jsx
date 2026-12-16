@@ -10,6 +10,7 @@ const OUTCOME = {
   file: { label: "Would file", tone: "text-success-fg" },
   ambiguous: { label: "Several claims", tone: "text-warning-fg" },
   unfiled: { label: "To Unfiled tray", tone: "text-warning-fg" },
+  invoice: { label: "Left for you", tone: "text-info-fg" },
   skip: { label: "Skipped", tone: "text-muted-foreground" },
 };
 
@@ -65,7 +66,8 @@ export default function EmailFilingPanel() {
         <p className="text-sm text-muted-foreground">
           Live mailboxes are checked every few minutes. An email naming a claim (its CLM number, reg or a claim reference),
           or replying in a thread already filed, is logged on that claim with its attachments, then marked read and moved
-          to <b>Filed</b> in Outlook. Anything else stays in the inbox and goes to <b>Unfiled emails</b>. Nothing is deleted.
+          to <b>Filed</b> in Outlook. Estimates and authorities go into the claim's document checklist and fill their Key Date.
+          Invoice emails are left in the inbox, unread, for you. Anything else stays in the inbox and goes to <b>Unfiled emails</b>. Nothing is deleted.
           Use <b>Preview</b> first: it shows what would happen to the last 3 days' emails and changes nothing.
         </p>
       </div>
