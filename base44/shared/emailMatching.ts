@@ -154,3 +154,50 @@ export function tidyBody(text: string, max = 6000): string {
     .trim();
   return t.length > max ? `${t.slice(0, max)}…\n[email shortened]` : t;
 }
+
+// ── Invoices and documents ──
+
+const INVOICE_RE = /\b(inv(oice)?s?|credit[\s_-]?note|statement[\s_-]?of[\s_-]?account|remittance)\b/i;
+
+/** An email about an invoice is left in the inbox, unread, for a person to deal with. */
+export function isInvoiceEmail(subject: string, attachmentNames: string[]): boolean {
+  return INVOICE_RE.test(subject || '') || attachmentNames.some((n) => INVOICE_RE.test(String(n).replace(/[_.-]/g, ' ')));
+}
+
+const DOC_FILE = /\.(pdf|docx?|xlsx?|tiff?)$/i;
+const SUPP = /\b(supp(lementary|s)?|additional|revised)\b/i;
+const AUTHORITY = /\b(authori[sz](ation|ity|ed)|auth|approval|approved|agreed[\s_-]?costs?)\b/i;
+const ESTIMATE = /\b(estimates?|est|quot(e|ation)|audatex|qapter|repair[\s_-]?costs?|costings?)\b/i;
+
+/**
+ * The checklist slot for an attachment, or null when it isn't clearly an estimate or
+ * an authority. The file name is read first; the subject only helps when the email
+ * carries a single document. "Supplementary" must be said for the supplementary slots,
+ * and an initial slot that already has a file is never filled again: the attachment
+ * then stays in Docs only, for a person to sort.
+ */
+export function docSlotFor(fileName: string, subject: string, onlyDocument: boolean, filled: Set<string>): string | null {
+  if (!DOC_FILE.test(fileName || '')) return null;
+  const name = String(fileName).replace(/[_.-]/g, ' ');
+  const text = onlyDocument ? `${name} ${subject || ''}` : name;
+  const kind = AUTHORITY.test(text) ? 'authority' : ESTIMATE.test(text) ? 'estimate' : null;
+  if (!kind) return null;
+  if (SUPP.test(text)) return `supplementary_${kind}`;
+  const initial = `initial_${kind}`;
+  return filled.has(initial) ? null : initial;
+}
+
+/** Checklist slots that supply a Key Date (same as the claim screen's document checklist). */
+export const DOC_DATE_FIELD: Record<string, string> = {
+  initial_estimate: 'estimate_completed',
+  initial_authority: 'authority_received',
+  supplementary_estimate: 'supplementary_estimate_completed',
+  supplementary_authority: 'supplementary_authority_received',
+};
+
+export const DOC_LABEL: Record<string, string> = {
+  initial_estimate: 'Initial estimate',
+  initial_authority: 'Initial authority',
+  supplementary_estimate: 'Supplementary estimate',
+  supplementary_authority: 'Supplementary authority',
+};
