@@ -94,6 +94,7 @@ export default function ClaimUpdateForm({
   }, [isDirty]);
 
   const { data: currentUser } = useQuery({ queryKey: ['currentUser'], queryFn: () => base44.auth.me(), staleTime: 5 * 60 * 1000 });
+  const witnesses = useClaimWitnesses(claimId, currentUser?.user_type === 'internal');
   const { data: allUsers = [] } = useQuery({ queryKey: ['allUsers'], queryFn: () => base44.entities.User.list(), staleTime: 5 * 60 * 1000 });
   // The claim's updates, to know whether any are flagged (a flagged update stops the file being closed).
   const { data: claimUpdatesForFlags = [] } = useQuery({

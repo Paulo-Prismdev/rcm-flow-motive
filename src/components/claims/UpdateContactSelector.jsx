@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
-import { User, Mail, Phone, Building2, Shield, Users, CreditCard } from 'lucide-react';
+import { User, Mail, Phone, Building2, Shield, Users, CreditCard, Eye } from 'lucide-react';
 import { getLiaiseTarget } from '@/components/shared/claimTypeLogic';
+import { useClaimWitnesses } from '@/components/shared/claimWitnesses';
 
 /**
  * Builds a list of relevant contacts for a given communication update type,
@@ -11,13 +12,30 @@ import { getLiaiseTarget } from '@/components/shared/claimTypeLogic';
  * selector can filter by the chosen platform.
  * Returns [{ id, label, detail, sublabel, kind }]
  */
-function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair) {
+function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses = []) {
   const contacts = [];
   if (!claim) return contacts;
 
   const push = (id, label, detail, sublabel, kind, orgName) => {
     if (!detail) return;
     contacts.push({ id, label, detail, sublabel: sublabel || '', kind, orgName: orgName || label });
+  };
+
+  // An insurer's contacts from its directory entry. prefix keeps ids apart when both
+  // insurers are listed; role says which one it is.
+  const pushInsurer = (prefix, ins, fallbackName, role) => {
+    const insName = ins?.name || fallbackName;
+    if (!insName) return;
+    const tag = role ? `${role} · ` : '';
+    push(`${prefix}-email`, insName, ins?.email, `${tag}Main Email`, 'email', insName);
+    push(`${prefix}-claims`, insName, ins?.claims_line, `${tag}Claims Line`, 'phone', insName);
+    push(`${prefix}-phone`, insName, ins?.phone, `${tag}Phone`, 'phone', insName);
+    (ins?.useful_contacts || []).forEach((c, i) => {
+      if (c.email) push(`${prefix}-uc-${i}`, c.name || insName, c.email, `${tag}Useful Contact · Email`, 'email', insName);
+      if (c.phone) push(`${prefix}-uc-p-${i}`, c.name || insName, c.phone, `${tag}Useful Contact · Phone`, 'phone', insName);
+    });
+    // No directory details yet: still let them pick the insurer by name.
+    if (!ins) push(`${prefix}-name`, insName, role || 'Insurer', '', 'any', insName);
   };
 
   if (updateType === 'Client Communication') {
@@ -85,20 +103,22 @@ function buildContacts(updateType, claim, bodyshop, insurer, referrer, client, c
         }
       } else {
         // client_insurer or tp_insurer — use the Insurer entity matched by name
-        const insName = insurer?.name || target.name;
-        if (insName) {
-          push('ins-email', insName, insurer?.email, 'Main Email', 'email', insName);
-          push('ins-claims', insName, insurer?.claims_line, 'Claims Line', 'phone', insName);
-          push('ins-phone', insName, insurer?.phone, 'Phone', 'phone', insName);
-          if (insurer?.useful_contacts?.length) {
-            insurer.useful_contacts.forEach((c, i) => {
-              if (c.email) push(`ins-uc-${i}`, c.name || insName, c.email, 'Useful Contact · Email', 'email', insName);
-              if (c.phone) push(`ins-uc-p-${i}`, c.name || insName, c.phone, 'Useful Contact · Phone', 'phone', insName);
-            });
-          }
-        }
+        pushInsurer('ins', insurer, target.name, target.kind === 'tp_insurer' ? 'Third party insurer' : "Client's insurer");
       }
     }
+    // The other insurer too: the claim type may have changed, so earlier calls could
+    // have been to the client's insurer (or the third party's).
+    const otherName = target?.kind === 'tp_insurer' ? claim.insurer : claim.tp_insurer;
+    const otherRole = target?.kind === 'tp_insurer' ? "Client's insurer" : 'Third party insurer';
+    if (otherName && otherName.toLowerCase() !== (target?.name || '').toLowerCase()) {
+      pushInsurer('ins2', otherInsurer, otherName, otherRole);
+    }
+  } else if (updateType === 'Witness Communication') {
+    witnesses.forEach((w, i) => {
+      const n = w.witness_name || `Witness ${i + 1}`;
+      push(`wit-email-${w.id || i}`, n, w.witness_email, 'Witness · Email', 'email', n);
+      push(`wit-phone-${w.id || i}`, n, w.witness_phone, 'Witness · Phone', 'phone', n);
+    });
   } else if (updateType === 'Referrer Communication' || updateType === 'Referrer Response') {
     const refName = referrer?.name || claim.referrer;
     if (refName) {
@@ -148,6 +168,7 @@ const TYPE_ICON = {
   'Referrer Communication': Users,
   'Referrer Response': Users,
   'Credit Repair Communication': CreditCard,
+  'Witness Communication': Eye,
 };
 
 // Map platform → which contact kinds to show.
@@ -159,13 +180,14 @@ const PLATFORM_KINDS = {
 };
 
 export default function UpdateContactSelector({ claim, updateType, platform, value = [], onChange }) {
-  const isCommType = ['Client Communication', 'Bodyshop Communication', 'Insurer Communication', 'Referrer Communication', 'Referrer Response', 'Credit Repair Communication'].includes(updateType);
+  const isCommType = ['Client Communication', 'Bodyshop Communication', 'Insurer Communication', 'Referrer Communication', 'Referrer Response', 'Credit Repair Communication', 'Witness Communication'].includes(updateType);
 
   const liaiseTarget = useMemo(() => getLiaiseTarget(claim), [claim]);
   const insurerNameForClaim = liaiseTarget?.kind === 'tp_insurer' ? claim?.tp_insurer
     : liaiseTarget?.kind === 'client_insurer' ? claim?.insurer
     : null;
-  const needsInsurerEntity = updateType === 'Insurer Communication' && (liaiseTarget?.kind === 'client_insurer' || liaiseTarget?.kind === 'tp_insurer');
+  const needsInsurerEntity = updateType === 'Insurer Communication' && !!(claim?.insurer || claim?.tp_insurer);
+  const witnesses = useClaimWitnesses(claim?.id, updateType === 'Witness Communication');
   const needsCreditRepairEntity = updateType === 'Insurer Communication' && liaiseTarget?.kind === 'credit_repair';
 
   const { data: bodyshop } = useQuery({
@@ -195,7 +217,7 @@ export default function UpdateContactSelector({ claim, updateType, platform, val
   const { data: insurers = [] } = useQuery({
     queryKey: ['insurers'],
     queryFn: () => base44.entities.Insurer.list(),
-    enabled: isCommType && needsInsurerEntity && !!insurerNameForClaim,
+    enabled: isCommType && needsInsurerEntity,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
@@ -208,20 +230,22 @@ export default function UpdateContactSelector({ claim, updateType, platform, val
     retry: 1,
   });
 
-  const insurer = useMemo(() => {
-    if (!insurerNameForClaim) return null;
-    return insurers.find((i) => i.name?.toLowerCase() === insurerNameForClaim.toLowerCase()) || null;
-  }, [insurers, insurerNameForClaim]);
+  const findInsurer = (name) => (name ? insurers.find((i) => i.name?.toLowerCase() === name.toLowerCase()) || null : null);
+  const insurer = useMemo(() => findInsurer(insurerNameForClaim), [insurers, insurerNameForClaim]);
+  const otherInsurer = useMemo(
+    () => findInsurer(liaiseTarget?.kind === 'tp_insurer' ? claim?.insurer : claim?.tp_insurer),
+    [insurers, liaiseTarget?.kind, claim?.insurer, claim?.tp_insurer],
+  );
 
   const allContacts = useMemo(
-    () => buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair),
-    [updateType, claim, bodyshop, insurer, referrer, client, creditRepair]
+    () => buildContacts(updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses),
+    [updateType, claim, bodyshop, insurer, referrer, client, creditRepair, otherInsurer, witnesses]
   );
 
   // Filter to only the kinds relevant to the chosen platform.
   const allowedKinds = platform ? (PLATFORM_KINDS[platform] || null) : null;
   const contacts = allowedKinds
-    ? allContacts.filter((c) => allowedKinds.includes(c.kind))
+    ? allContacts.filter((c) => c.kind === 'any' || allowedKinds.includes(c.kind))
     : allContacts;
 
   // Don't render until a platform is picked, and only if there are matching contacts.
