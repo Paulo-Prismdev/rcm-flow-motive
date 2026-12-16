@@ -28,6 +28,7 @@ export const ALL_UPDATE_TYPES = [
   "Insurer Communication",
   "Referrer Communication",
   "Credit Repair Communication",
+  "Witness Communication",
   "Parts",
   "General Update",
   "Other",
@@ -113,14 +114,16 @@ export function defaultContactedParty(updateType, claim) {
  * Always includes Status Change, Client Communication, General Update, Other, Parts.
  * Conditionally includes Bodyshop / Insurer / Referrer / Credit Repair communication.
  */
-export function getAvailableUpdateTypes(claim) {
+export function getAvailableUpdateTypes(claim, { hasWitnesses = false } = {}) {
   if (!claim) return ALL_UPDATE_TYPES;
   const relevant = new Set(["Status Change", "Client Communication", "General Update", "Other", "Parts"]);
 
   if (claim.bodyshop_id || claim.bodyshop) relevant.add("Bodyshop Communication");
 
   const liaise = getLiaiseTarget(claim);
-  if (liaise?.hasContacts) relevant.add("Insurer Communication");
+  // Either insurer: a claim can change type, and earlier calls may have been to the other one.
+  if (liaise?.hasContacts || claim.insurer || claim.tp_insurer) relevant.add("Insurer Communication");
+  if (hasWitnesses) relevant.add("Witness Communication");
 
   if (claim.referrer_id || claim.referrer) relevant.add("Referrer Communication");
 
