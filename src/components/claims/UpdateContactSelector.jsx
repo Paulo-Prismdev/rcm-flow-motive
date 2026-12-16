@@ -295,4 +295,4 @@ export default function UpdateContactSelector({ claim, updateType, platform, val
       )}
     </div>
   );
-}
+}export { buildContacts as _bc };
