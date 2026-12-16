@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
 import { MAILBOXES, graph, graphConfigured } from '../../shared/msGraph.ts';
 import { buildMatchIndex, matchEmail, updateTypeFor, tidyBody, isInvoiceEmail, docSlotFor, DOC_DATE_FIELD, DOC_LABEL, type Directory } from '../../shared/emailMatching.ts';
