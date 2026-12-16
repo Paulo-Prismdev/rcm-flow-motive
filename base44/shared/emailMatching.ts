@@ -157,11 +157,11 @@ export function tidyBody(text: string, max = 6000): string {
 
 // ── Invoices and documents ──
 
-const INVOICE_RE = /\b(inv(oice)?s?|credit[\s_-]?note|statement[\s_-]?of[\s_-]?account|remittance)\b/i;
+const INVOICE_RE = /\b(inv(oice)?s?|credit[\s_-]?note|statement[\s_-]?of[\s_-]?account|remittance|payment[\s_-]?(pack|advice|request|schedule)s?|paymentpacks?)\b/i;
 
 /** An email about an invoice is left in the inbox, unread, for a person to deal with. */
-export function isInvoiceEmail(subject: string, attachmentNames: string[]): boolean {
-  return INVOICE_RE.test(subject || '') || attachmentNames.some((n) => INVOICE_RE.test(String(n).replace(/[_.-]/g, ' ')));
+export function isInvoiceEmail(subject: string, attachmentNames: string[], from = ''): boolean {
+  return INVOICE_RE.test(subject || '') || INVOICE_RE.test(String(from).split('@')[0].replace(/[._-]/g, ' ')) || attachmentNames.some((n) => INVOICE_RE.test(String(n).replace(/[_.-]/g, ' ')));
 }
 
 const DOC_FILE = /\.(pdf|docx?|xlsx?|tiff?)$/i;

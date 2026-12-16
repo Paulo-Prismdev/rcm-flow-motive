@@ -316,7 +316,7 @@ async function fileOutgoing(base44: any, ctx: any, mailbox: string, listed: any,
 async function decide(db: any, ctx: any, mailbox: string, m: any, outgoing = false) {
   const from = m?.from?.emailAddress?.address || '';
   if (!outgoing && SKIP_SENDERS.test(from)) return { skip: true, reason: 'Flowmotive or automatic sender' };
-  if (!outgoing && isInvoiceEmail(m.subject || '', await attachmentNames(mailbox, m))) {
+  if (!outgoing && isInvoiceEmail(m.subject || '', await attachmentNames(mailbox, m), from)) {
     return { skip: true, invoice: true, reason: 'Invoice: left in the inbox, unread, for you' };
   }
   const thread = await threadClaim(db, m.conversationId);
