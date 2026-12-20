@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { timerDueFrom, isWeekendUK } from '../../shared/workingHours.ts';
+import { timerDueFrom } from '../../shared/workingHours.ts';
 import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { clip } from '../../shared/publicLinks.ts';
 import { claimForPortal, currentUser, ownsClaim, portalScope } from '../../shared/portalAccess.ts';
@@ -15,7 +15,6 @@ import { claimForPortal, currentUser, ownsClaim, portalScope } from '../../share
  *   post_update    any portal  adds a message to the claim's shared update feed
  */
 const day = () => new Date().toISOString().split('T')[0];
-const FORTY_EIGHT_HOURS = 48 * 60 * 60 * 1000;
 
 const UPDATE_TYPE_BY_KIND: Record<string, string> = {
   bodyshop: 'Bodyshop Communication',
