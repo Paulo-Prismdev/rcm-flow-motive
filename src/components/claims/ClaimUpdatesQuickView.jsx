@@ -1,3 +1,4 @@
+import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import LoadingRows from '@/components/shared/LoadingRows';
 import React, { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
@@ -155,7 +156,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
   };
 
   const topLevelUpdates = updates.filter(u => !u.parent_update_id)
-    .sort((a, b) => new Date(b.created_date) - new Date(a.created_date));
+    .sort((a, b) => new Date(updateWhen(b)) - new Date(updateWhen(a)));
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -199,7 +200,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
             topLevelUpdates.map(update => {
               const isStatusChange = update.update_type === 'Status Change';
               const replies = updates.filter(u => u.parent_update_id === update.id)
-                .sort((a, b) => new Date(a.created_date) - new Date(b.created_date));
+                .sort((a, b) => new Date(updateWhen(a)) - new Date(updateWhen(b)));
 
               return (
                 <div
@@ -234,7 +235,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
                     )}
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
-                      {format(new Date(update.created_date), 'dd/MM/yyyy HH:mm')}
+                      {format(new Date(updateWhen(update)), 'dd/MM/yyyy HH:mm')}
                     </span>
                   </div>
 
@@ -268,7 +269,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
                   <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground mt-2 pt-2 border-t border-border/50">
                     <div className="flex items-center gap-1">
                       <User className="w-3 h-3" />
-                      {update.created_by || 'Unknown'}
+                      {updateWho(update) || 'Unknown'}
                     </div>
                     <Button
                       type="button"
@@ -290,11 +291,11 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
                           <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs text-muted-foreground flex items-center gap-1">
                               <User className="w-3 h-3" />
-                              {reply.created_by || 'Unknown'}
+                              {updateWho(reply) || 'Unknown'}
                             </span>
                             <span className="text-xs text-muted-foreground flex items-center gap-1">
                               <Calendar className="w-3 h-3" />
-                              {format(new Date(reply.created_date), 'dd/MM/yyyy HH:mm')}
+                              {format(new Date(updateWhen(reply)), 'dd/MM/yyyy HH:mm')}
                             </span>
                           </div>
                           {reply.description && (

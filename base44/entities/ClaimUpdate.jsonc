@@ -9,6 +9,14 @@
       "description": "Company ID of the user who created this update",
       "type": "string"
     },
+    "logged_by": {
+      "description": "Optional: who this update is from, shown instead of created_by (used when Claude logs an email on someone's behalf)",
+      "type": "string"
+    },
+    "occurred_at": {
+      "description": "Optional: when the communication actually happened (ISO date-time). Shown and sorted instead of created_date when set",
+      "type": "string"
+    },
     "contacted_party_detail": {
       "description": "Email or phone number of the contacted party",
       "type": "string"

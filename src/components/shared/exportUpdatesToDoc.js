@@ -1,3 +1,4 @@
+import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import { format } from 'date-fns';
 
 const esc = (s) => (s ?? '').toString()
@@ -10,7 +11,7 @@ const esc = (s) => (s ?? '').toString()
  * Word-compatible document (.doc) that opens natively in Microsoft Word.
  */
 export function exportUpdatesToDoc({ claim, updates }) {
-  const sorted = [...updates].sort((a, b) => new Date(a.created_date) - new Date(b.created_date));
+  const sorted = [...updates].sort((a, b) => new Date(updateWhen(a)) - new Date(updateWhen(b)));
   const topLevel = sorted.filter((u) => !u.parent_update_id);
   const repliesByParent = {};
   sorted.filter((u) => u.parent_update_id).forEach((u) => {
@@ -20,17 +21,17 @@ export function exportUpdatesToDoc({ claim, updates }) {
   const rows = topLevel.map((u) => {
     const replies = (repliesByParent[u.id] || []).map((r) => `
       <div style="margin-left:24px;border-left:2px solid #ccc;padding-left:10px;margin-top:8px;">
-        <div style="font-size:11px;color:#555;">${esc(format(new Date(r.created_date), 'dd/MM/yyyy HH:mm'))} &mdash; ${esc(r.update_type)} &mdash; ${esc(r.created_by)}</div>
+        <div style="font-size:11px;color:#555;">${esc(format(new Date(updateWhen(r)), 'dd/MM/yyyy HH:mm'))} &mdash; ${esc(r.update_type)} &mdash; ${esc(updateWho(r))}</div>
         <div style="margin-top:4px;">${esc(r.description)}</div>
       </div>`).join('');
 
     return `
       <div style="margin-bottom:18px;border-bottom:1px solid #eee;padding-bottom:14px;">
         <div style="font-size:12px;color:#444;margin-bottom:6px;">
-          <strong>${esc(format(new Date(u.created_date), 'dd/MM/yyyy HH:mm'))}</strong>
+          <strong>${esc(format(new Date(updateWhen(u)), 'dd/MM/yyyy HH:mm'))}</strong>
           &nbsp;|&nbsp; <span style="background:#eee;padding:2px 6px;border-radius:3px;">${esc(u.update_type)}</span>
           ${u.direction ? `&nbsp;|&nbsp; ${esc(u.direction)}` : ''}
-          &nbsp;|&nbsp; ${esc(u.created_by)}
+          &nbsp;|&nbsp; ${esc(updateWho(u))}
         </div>
         <div style="margin:4px 0;">${esc(u.description)}</div>
         ${u.next_steps ? `<div style="margin-top:8px;font-size:12px;color:#555;"><em>Next steps:</em> ${esc(u.next_steps)}</div>` : ''}

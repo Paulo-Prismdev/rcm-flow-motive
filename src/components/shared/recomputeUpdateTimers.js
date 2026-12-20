@@ -1,3 +1,4 @@
+import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import { base44 } from '@/api/base44Client';
 import { isUpdateTrackingClosed, resetsCaseTimer } from './claimStatusUpdate';
 
@@ -27,7 +28,7 @@ export async function recomputeUpdateTimers(claimId) {
     // Case timer — latest update that counts (see resetsCaseTimer)
     const latestIncoming = updates.find((u) => resetsCaseTimer(u.update_type, u.direction));
     if (latestIncoming) {
-      const ts = new Date(latestIncoming.created_date);
+      const ts = new Date(updateWhen(latestIncoming));
       updateData.last_updated_at = ts.toISOString();
       updateData.next_update_due_at = new Date(ts.getTime() + fortyEight).toISOString();
       updateData.update_status_flag = 'Green';
@@ -42,7 +43,7 @@ export async function recomputeUpdateTimers(claimId) {
       (u) => u.update_type === 'Client Communication' && u.direction === 'Outgoing'
     );
     if (latestClientComm) {
-      const ts = new Date(latestClientComm.created_date);
+      const ts = new Date(updateWhen(latestClientComm));
       updateData.last_client_comm_at = ts.toISOString();
       updateData.next_client_comm_due_at = new Date(ts.getTime() + fortyEight).toISOString();
       updateData.client_comm_status_flag = 'Green';

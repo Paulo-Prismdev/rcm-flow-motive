@@ -1,3 +1,4 @@
+import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -77,9 +78,9 @@ export default function PortalUpdatesModal({ claimId, updates = [], isOpen, onCl
             <div key={u.id} className="rounded-lg border border-border bg-card p-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mb-1.5">
                 <span className="font-semibold text-foreground">{u.update_type || 'Update'}</span>
-                <span className="inline-flex items-center gap-1"><User className="w-3 h-3" />{u.created_by || 'RCM Automotive'}</span>
-                {u.created_date && (
-                  <span className="inline-flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(u.created_date), 'dd/MM/yyyy HH:mm')}</span>
+                <span className="inline-flex items-center gap-1"><User className="w-3 h-3" />{updateWho(u) || 'RCM Automotive'}</span>
+                {updateWhen(u) && (
+                  <span className="inline-flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(updateWhen(u)), 'dd/MM/yyyy HH:mm')}</span>
                 )}
               </div>
               {u.description && <p className="text-sm whitespace-pre-wrap">{u.description}</p>}
@@ -87,7 +88,7 @@ export default function PortalUpdatesModal({ claimId, updates = [], isOpen, onCl
               {repliesTo(u.id).map((r) => (
                 <div key={r.id} className="mt-2 ml-4 border-l-2 border-border pl-3">
                   <p className="text-xs text-muted-foreground mb-0.5">
-                    {r.created_by || 'RCM Automotive'}{r.created_date ? ` · ${format(new Date(r.created_date), 'dd/MM/yyyy HH:mm')}` : ''}
+                    {updateWho(r) || 'RCM Automotive'}{r.created_date ? ` · ${format(new Date(updateWhen(r)), 'dd/MM/yyyy HH:mm')}` : ''}
                   </p>
                   {r.description && <p className="text-sm whitespace-pre-wrap">{r.description}</p>}
                 </div>
