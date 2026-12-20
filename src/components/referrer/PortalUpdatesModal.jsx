@@ -88,7 +88,7 @@ export default function PortalUpdatesModal({ claimId, updates = [], isOpen, onCl
               {repliesTo(u.id).map((r) => (
                 <div key={r.id} className="mt-2 ml-4 border-l-2 border-border pl-3">
                   <p className="text-xs text-muted-foreground mb-0.5">
-                    {updateWho(r) || 'RCM Automotive'}{r.created_date ? ` · ${format(new Date(updateWhen(r)), 'dd/MM/yyyy HH:mm')}` : ''}
+                    {updateWho(r) || 'RCM Automotive'}{updateWhen(r) ? ` · ${format(new Date(updateWhen(r)), 'dd/MM/yyyy HH:mm')}` : ''}
                   </p>
                   {r.description && <p className="text-sm whitespace-pre-wrap">{r.description}</p>}
                 </div>

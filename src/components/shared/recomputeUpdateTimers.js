@@ -1,4 +1,4 @@
-import { updateWhen, updateWho } from '@/components/shared/updateMeta';
+import { updateWhen } from '@/components/shared/updateMeta';
 import { base44 } from '@/api/base44Client';
 import { isUpdateTrackingClosed, resetsCaseTimer } from './claimStatusUpdate';
 
@@ -16,6 +16,7 @@ export async function recomputeUpdateTimers(claimId) {
     base44.entities.Claim.get(claimId),
     base44.entities.ClaimUpdate.filter({ claim_id: claimId }, '-created_date', 500),
   ]);
+  updates.sort((a, b) => new Date(updateWhen(b)) - new Date(updateWhen(a)));
 
   const closed = isUpdateTrackingClosed(claim);
   const fortyEight = 48 * 60 * 60 * 1000;
