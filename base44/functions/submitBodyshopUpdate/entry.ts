@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { timerDueFrom, isWeekendUK } from '../../shared/workingHours.ts';
 import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { LINK_MESSAGES, appPublicUrl, clip, verifyClaimLink } from '../../shared/publicLinks.ts';
 import { STAFF_ALERTS_EMAIL, buildBrandedHtml, deliverEmail } from '../../shared/brandedEmail.ts';
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
     const now = new Date();
     await base44.asServiceRole.entities.Claim.update(claimId, {
       last_updated_at: now.toISOString(),
-      next_update_due_at: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
+      next_update_due_at: timerDueFrom(now).toISOString(),
       update_status_flag: closed ? 'Gray' : 'Green',
     });
 

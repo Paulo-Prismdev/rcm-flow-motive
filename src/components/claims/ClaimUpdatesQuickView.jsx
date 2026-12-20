@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import LoadingRows from '@/components/shared/LoadingRows';
 import React, { useState } from 'react';
@@ -101,7 +102,7 @@ export default function ClaimUpdatesQuickView({ claim, isOpen, onClose }) {
     const now = new Date();
     const effectiveStatus = newJourney || claim?.journey_status || claim?.job_status;
     const isClosedAfterUpdate = isUpdateTrackingClosed({ ...claim, journey_status: effectiveStatus, job_status: effectiveStatus, outcome: dates?.outcome || claim?.outcome, invoice_status: claim?.invoice_status });
-    const fortyEightHoursFromNow = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const fortyEightHoursFromNow = timerDueFrom(now);
 
     // Which timers this update resets: see resetsCaseTimer / resetsClientTimer.
     const resetGeneral = resetsCaseTimer(updateType, direction);

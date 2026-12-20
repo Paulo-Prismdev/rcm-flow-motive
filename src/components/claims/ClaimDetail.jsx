@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { excessLabel, excessAnswered } from "@/components/shared/excessState";
@@ -1057,7 +1058,7 @@ export default function ClaimDetail({ claim: claimProp, onClose, onUpdate, isInt
     const now = new Date();
     const effectiveStatus = newStatus || claim.job_status;
     const isClosedAfterUpdate = isUpdateTrackingClosed({ ...claim, job_status: effectiveStatus, journey_status: newStatus || claim.journey_status, outcome: dates?.outcome || claim.outcome, invoice_status: claim.invoice_status });
-    const fortyEightHoursFromNow = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const fortyEightHoursFromNow = timerDueFrom(now);
 
     // Which timers this update resets: see resetsCaseTimer / resetsClientTimer.
     const resetGeneral = resetsCaseTimer(updateType, direction);

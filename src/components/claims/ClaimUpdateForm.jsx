@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
@@ -154,7 +155,7 @@ export default function ClaimUpdateForm({
           const closed = isUpdateTrackingClosed({ ...claim, invoice_status: claim?.invoice_status });
           await base44.entities.Claim.update(claimId, {
             last_updated_at: now.toISOString(),
-            next_update_due_at: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
+            next_update_due_at: timerDueFrom(now).toISOString(),
             update_status_flag: closed ? 'Gray' : 'Green',
           });
         }
@@ -163,7 +164,7 @@ export default function ClaimUpdateForm({
           const closed = isUpdateTrackingClosed({ ...claim, invoice_status: claim?.invoice_status });
           await base44.entities.Claim.update(claimId, {
             last_client_comm_at: now.toISOString(),
-            next_client_comm_due_at: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
+            next_client_comm_due_at: timerDueFrom(now).toISOString(),
             client_comm_status_flag: closed ? 'Gray' : 'Green',
           });
         }

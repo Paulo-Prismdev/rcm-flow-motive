@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
+import { timerDueFrom, isWeekendUK } from '../../shared/workingHours.ts';
 import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
 
@@ -9,7 +10,7 @@ function caseTimerFields(claim: any, at: Date, isClosed: boolean) {
   if (last >= at.getTime()) return {};
   return {
     last_updated_at: at.toISOString(),
-    next_update_due_at: new Date(at.getTime() + 48 * 60 * 60 * 1000).toISOString(),
+    next_update_due_at: timerDueFrom(at).toISOString(),
     update_status_flag: isClosed ? 'Gray' : 'Green',
   };
 }
@@ -108,9 +109,7 @@ export default async function(req: Request): Promise<Response> {
             const updateDate = latestUpdates[0].created_date;
             if (!latestCommAt || new Date(updateDate) > new Date(latestCommAt)) {
               latestCommAt = updateDate;
-              const nextDue = new Date(
-                new Date(updateDate).getTime() + 48 * 60 * 60 * 1000
-              ).toISOString();
+              const nextDue = timerDueFrom(updateDate).toISOString();
               // Sync last_client_comm_at and set Green immediately.
               await base44.asServiceRole.entities.Claim.update(claim.id, {
                 last_client_comm_at: new Date(updateDate).toISOString(),
@@ -176,7 +175,7 @@ export default async function(req: Request): Promise<Response> {
             ((claim.journey_status || claim.job_status) === 'Claim Complete' || claim.secondary_status === 'File Complete') ||
             ['Invoiced', 'Invoice Paid'].includes(claim.invoice_status);
           const now = new Date(latest[0].created_date);
-          const nextDue = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+          const nextDue = timerDueFrom(now);
           const update = {
             last_client_comm_at: now.toISOString(),
             next_client_comm_due_at: nextDue.toISOString(),
@@ -229,7 +228,7 @@ export default async function(req: Request): Promise<Response> {
     }
 
     const now = latestCommDate ? new Date(latestCommDate) : new Date();
-    const nextDue = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const nextDue = timerDueFrom(now);
     const update = {
       last_client_comm_at: now.toISOString(),
       next_client_comm_due_at: nextDue.toISOString(),

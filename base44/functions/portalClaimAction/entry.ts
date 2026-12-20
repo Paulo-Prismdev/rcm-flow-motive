@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { timerDueFrom, isWeekendUK } from '../../shared/workingHours.ts';
 import { isCancelledClaim, isTotalLossClaim } from '../../shared/claimOutcome.ts';
 import { clip } from '../../shared/publicLinks.ts';
 import { claimForPortal, currentUser, ownsClaim, portalScope } from '../../shared/portalAccess.ts';
@@ -129,7 +130,7 @@ Deno.serve(async (req) => {
         const now = new Date();
         await base44.asServiceRole.entities.Claim.update(claim.id, {
           last_updated_at: now.toISOString(),
-          next_update_due_at: new Date(now.getTime() + FORTY_EIGHT_HOURS).toISOString(),
+          next_update_due_at: timerDueFrom(now).toISOString(),
           update_status_flag: closed ? 'Gray' : 'Green',
           ...(scope.kind === 'bodyshop' ? { unread_bodyshop_update: true } : {}),
         });

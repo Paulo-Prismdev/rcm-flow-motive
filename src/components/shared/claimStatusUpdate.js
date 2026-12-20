@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import { EXCEPTION_JOURNEY_STATUSES, journeyStatusNamesForOutcome } from './claimStatusV2';
 import { CANCELLED_OUTCOME, getClaimOutcome, isCancelledClaim, isFileComplete } from './claimOutcome';
 import { withTotalLossMarker } from './totalLoss';
@@ -236,7 +237,7 @@ export function buildStatusChangeClaimUpdate(claim, { outcome, journey, secondar
   // by isUpdateTrackingClosed / computeClientCommStatusFlag.
   if (effectiveJourney === 'Rectification') {
     const nowMs = Date.now();
-    const due = new Date(nowMs + 48 * 60 * 60 * 1000).toISOString();
+    const due = timerDueFrom(nowMs).toISOString();
     updateData.last_updated_at = new Date(nowMs).toISOString();
     updateData.next_update_due_at = due;
     updateData.update_status_flag = 'Green';

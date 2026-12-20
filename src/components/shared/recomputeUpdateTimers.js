@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import { updateWhen } from '@/components/shared/updateMeta';
 import { base44 } from '@/api/base44Client';
 import { isUpdateTrackingClosed, resetsCaseTimer } from './claimStatusUpdate';
@@ -19,7 +20,6 @@ export async function recomputeUpdateTimers(claimId) {
   updates.sort((a, b) => new Date(updateWhen(b)) - new Date(updateWhen(a)));
 
   const closed = isUpdateTrackingClosed(claim);
-  const fortyEight = 48 * 60 * 60 * 1000;
   const updateData = {};
 
   if (closed) {
@@ -31,7 +31,7 @@ export async function recomputeUpdateTimers(claimId) {
     if (latestIncoming) {
       const ts = new Date(updateWhen(latestIncoming));
       updateData.last_updated_at = ts.toISOString();
-      updateData.next_update_due_at = new Date(ts.getTime() + fortyEight).toISOString();
+      updateData.next_update_due_at = timerDueFrom(ts).toISOString();
       updateData.update_status_flag = 'Green';
     } else {
       updateData.last_updated_at = null;
@@ -46,7 +46,7 @@ export async function recomputeUpdateTimers(claimId) {
     if (latestClientComm) {
       const ts = new Date(updateWhen(latestClientComm));
       updateData.last_client_comm_at = ts.toISOString();
-      updateData.next_client_comm_due_at = new Date(ts.getTime() + fortyEight).toISOString();
+      updateData.next_client_comm_due_at = timerDueFrom(ts).toISOString();
       updateData.client_comm_status_flag = 'Green';
     } else {
       updateData.last_client_comm_at = null;

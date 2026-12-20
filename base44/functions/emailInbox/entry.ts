@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { timerDueFrom, isWeekendUK } from '../../shared/workingHours.ts';
 import { requireInternalUser } from '../../shared/internalAccess.ts';
 import { MAILBOXES, graph, graphConfigured } from '../../shared/msGraph.ts';
 import { buildMatchIndex, matchEmail, updateTypeFor, tidyBody, isInvoiceEmail, docSlotFor, DOC_DATE_FIELD, DOC_LABEL, type Directory } from '../../shared/emailMatching.ts';
@@ -216,7 +217,7 @@ function trackingClosed(c: any) {
 
 const timerPatch = (claim: any, now: Date, which: 'case' | 'client') => {
   if (trackingClosed(claim)) return which === 'case' ? { update_status_flag: 'Gray' } : { client_comm_status_flag: 'Gray' };
-  const due = new Date(now.getTime() + 48 * 3600 * 1000).toISOString();
+  const due = timerDueFrom(now).toISOString();
   return which === 'case'
     ? { last_updated_at: now.toISOString(), next_update_due_at: due, update_status_flag: 'Green' }
     : { last_client_comm_at: now.toISOString(), next_client_comm_due_at: due, client_comm_status_flag: 'Green' };

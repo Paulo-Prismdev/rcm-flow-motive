@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import { updateWhen, updateWho } from '@/components/shared/updateMeta';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -150,7 +151,7 @@ export default function ClaimUpdatesModal({ claimId, currentStatus, isOpen, onCl
       // failed timer write must never make a successful update look like it failed.
       try {
         const now = new Date();
-        const due = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
+        const due = timerDueFrom(now).toISOString();
         const closed = isUpdateTrackingClosed({ ...claim, invoice_status: claim?.invoice_status });
         const timers = {
           ...(resetsCaseTimer(updateData.update_type, updateData.direction) && {

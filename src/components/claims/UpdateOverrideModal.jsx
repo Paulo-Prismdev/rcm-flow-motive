@@ -1,3 +1,4 @@
+import { timerDueFrom } from '@/components/shared/workingHours';
 import React, { useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,7 +79,7 @@ export default function UpdateOverrideModal({ isOpen, onClose, claim, onSave, tr
 
   const handleRemoveOverride = () => {
     const now = new Date();
-    const fortyEightHoursFromNow = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const fortyEightHoursFromNow = timerDueFrom(now);
 
     if (isClientComm) {
       onSave({
