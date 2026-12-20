@@ -271,6 +271,18 @@ Deno.serve(async (req) => {
       }
     }
 
+    // No chasers at the weekend (UK time). The timers don't count Saturdays
+    // or Sundays, and anything overdue is picked up on Monday's first run.
+    if (!dryRun && isWeekendUK(new Date())) {
+      return Response.json({
+        success: true,
+        message: 'Weekend: no chaser emails sent',
+        claims_evaluated: 0,
+        emails_sent: 0,
+        emails_skipped: 0
+      });
+    }
+
     let totalProcessed = 0;
     let totalSent = 0;
     let totalSkipped = 0;
