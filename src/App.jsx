@@ -112,7 +112,7 @@ const AuthenticatedApp = () => {
     );
   }
 
-  // Render the main app: signed out after 30 minutes idle, and held at "choose a new
+  // Render the main app: signed out after 2 hours idle, and held at "choose a new
   // password" once a password is over 90 days old.
   return (
     <Suspense fallback={<LoadingScreen />}>
