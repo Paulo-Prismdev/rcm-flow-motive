@@ -9,12 +9,12 @@ import { auditUser } from '../../shared/userAudit.ts';
  *   status    is a second step needed, and is this sign-in verified?
  *   initiate  / resend: email a new code (30-second wait, 5 wrong tries locks for 15 minutes)
  *   verify    check a code; on success the sign-in is verified
- *   ping      activity heartbeat (keeps the 30-minute inactivity window open)
+ *   ping      activity heartbeat (keeps the 2-hour inactivity window open)
  *   clear     at sign-out
  *   reset     staff admins: clear someone's second step and lockout
  *
  * Face ID / fingerprint (passkeyManage) is the other way through the same second step.
- *   cleanup   scheduled: lapse sessions that are over 12 hours old or 30 minutes idle
+ *   cleanup   scheduled: lapse sessions that are over 12 hours old or 2 hours idle
  *
  * Who needs it: all RCM staff (user type internal). Portal users don't, for now.
  * The verified flag lives on the user record, can only be set here (service role), and
@@ -25,7 +25,7 @@ const MAX_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
 const RESEND_COOLDOWN_SECONDS = 30;
 const SESSION_TIMEOUT_HOURS = 12;
-const INACTIVITY_TIMEOUT_MINUTES = 30;
+const INACTIVITY_TIMEOUT_MINUTES = 120;
 
 async function sha256(text: string) {
   const data = new TextEncoder().encode(text);
@@ -317,7 +317,7 @@ export default async function (req: Request) {
       await base44.asServiceRole.entities.User.update(user.id, {
         twofa_verified: false, twofa_verified_at: null, twofa_last_activity_at: null,
       });
-      await auditUser(base44, user, 'Signed Out', body.reason === 'inactivity' ? 'Signed out after 30 minutes without activity' : 'Signed out');
+      await auditUser(base44, user, 'Signed Out', body.reason === 'inactivity' ? 'Signed out after 2 hours without activity' : 'Signed out');
       return Response.json({ ok: true });
     }
 
