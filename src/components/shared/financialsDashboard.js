@@ -331,6 +331,64 @@ export function buildJobProfits(read = []) {
   return jobs;
 }
 
+/*
+ * Prism.Dev as a job's second referrer is Paul's own share of RCM's profit, split off
+ * that way for convenience. For RCM's own profit figure it stays in: the fee paid to
+ * Prism is added back to the profit left in the job.
+ */
+const PRISM_REFERRER_ID = '6ad70ca7d1d3a8a14c9adba7';
+export const isPrismSecondReferrer = (claim) => {
+  const t = claim?.invoice_tracker || {};
+  if (!t.second_referrer_enabled) return false;
+  return t.second_referrer_id === PRISM_REFERRER_ID || /prism/i.test(t.second_referrer_name || '');
+};
+
+/**
+ * Profit per job, counted only once the job's Financials is complete enough to trust:
+ * it has left our hands, its close-out documents are all in, its figures have been
+ * checked, and no invoice is still waiting on its figures. The profit is the job's
+ * "Profit left in the job" plus any second referrer fee paid to Prism.
+ */
+export function buildConfirmedJobProfits(read = []) {
+  const jobs = [];
+  for (const { claim, ctx, summary } of read) {
+    if (!releaseDate(claim)) continue;
+    let flow;
+    try { flow = buildFinancialFlow(summary, ctx, claim); } catch { continue; }
+    const stepDone = (key) => !!flow.steps.find((s) => s.key === key)?.done;
+    if (!stepDone('closeout') || !stepDone('figures')) continue;
+    const p = jobProfit(summary);
+    if (!p.hasAny || p.pending.length > 0) continue;
+    let prismShare = 0;
+    if (isPrismSecondReferrer(claim)) {
+      for (const { item, state } of summary.rows) {
+        if (item.key !== 'second_referrer_invoice_in' || state.notApplicable || state.awaiting) continue;
+        prismShare += (Number(state.ex) || 0) - (Number(state.deduction) || 0);
+      }
+    }
+    prismShare = round2(prismShare);
+    jobs.push({
+      ...claimRef(claim),
+      month: monthOf(claim.invoice_sent_date || releaseDate(claim)),
+      profitLeft: p.profit,
+      prismShare,
+      profit: round2(p.profit + prismShare),
+    });
+  }
+  return jobs;
+}
+
+/** The average of buildConfirmedJobProfits, with how many jobs it is taken over. */
+export function confirmedProfitAverage(jobs = []) {
+  const total = round2(jobs.reduce((s, j) => s + j.profit, 0));
+  return {
+    jobs: jobs.length,
+    total,
+    prismShare: round2(jobs.reduce((s, j) => s + j.prismShare, 0)),
+    average: jobs.length ? round2(total / jobs.length) : 0,
+  };
+}
+
 /** The jobs in a set of months, totalled. */
 export function profitTotals(jobs = []) {
   const profit = round2(jobs.reduce((s, j) => s + j.profit, 0));
