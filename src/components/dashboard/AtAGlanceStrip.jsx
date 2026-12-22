@@ -37,13 +37,20 @@ const TILES = [
     key: 'owed', label: 'Owed to us', to: 'Invoicing',
     big: (s) => formatCompactGBP(s.owed), sub: (s) => `${s.owedClaims} claim${s.owedClaims === 1 ? '' : 's'} · sent, unpaid`,
   },
+  {
+    // Profit left in the job plus any fee to Prism as second referrer, averaged over
+    // jobs whose Financials is complete. Can be negative, so it is signed here.
+    key: 'avgProfit', label: 'Avg profit per job', to: 'Invoicing',
+    big: (s) => (s.avgProfit < 0 ? `−${formatCompactGBP(Math.abs(s.avgProfit))}` : formatCompactGBP(s.avgProfit)),
+    sub: (s) => `${s.profitJobs} completed job${s.profitJobs === 1 ? '' : 's'} · ex VAT`,
+  },
 ];
 
 export default function AtAGlanceStrip({ stats }) {
   const navigate = useNavigate();
 
   return (
-    <div className="grid grid-cols-2 m-keep-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
+    <div className="grid grid-cols-2 m-keep-2 md:grid-cols-3 xl:grid-cols-9 gap-3">
       {TILES.map((tile) => {
         const alert = tile.danger && stats[tile.key] > 0;
         return (
