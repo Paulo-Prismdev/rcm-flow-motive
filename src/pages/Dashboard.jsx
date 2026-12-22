@@ -12,6 +12,7 @@ import { getClaimOutcome } from '@/components/shared/claimOutcome';
 import {
   isOpenClaim, isOverdueClaim, getClaimValue, claimInvoiceMoney,
 } from '@/components/dashboard/opsDashboardHelpers';
+import { buildConfirmedJobProfits, confirmedProfitAverage, readClaims } from '@/components/shared/financialsDashboard';
 
 const MOBILE_TABS = [
   { key: 'action', label: 'Needs action' },
@@ -26,6 +27,9 @@ const MOBILE_TABS = [
 //   Value             final repair cost ex VAT, else authority, else estimate
 //   Still to invoice  our invoices not sent yet, from Financials
 //   Owed to us        our invoices sent and not yet paid, from Financials
+//   Avg profit / job  profit left in the job plus any fee to Prism as second referrer,
+//                     over jobs whose Financials is complete (close-out documents in,
+//                     figures checked, no invoice waiting on figures)
 export default function Dashboard() {
   const [mobileTab, setMobileTab] = useState('action');
   const isMobile = useIsMobile();
@@ -66,6 +70,12 @@ export default function Dashboard() {
     return map;
   }, [openClaims]);
 
+  // Average profit per job, over every job whose Financials is complete.
+  const profit = useMemo(() => {
+    try { return confirmedProfitAverage(buildConfirmedJobProfits(readClaims(claims))); }
+    catch { return confirmedProfitAverage([]); }
+  }, [claims]);
+
   const stats = useMemo(() => {
     const sum = (key) => openClaims.reduce((s, c) => s + (moneyById.get(c.id)?.[key] || 0), 0);
     const countWith = (key) => openClaims.filter((c) => (moneyById.get(c.id)?.[key] || 0) > 0).length;
@@ -87,8 +97,10 @@ export default function Dashboard() {
       toInvoiceClaims: countWith('toInvoice'),
       owed: sum('owed'),
       owedClaims: countWith('owed'),
+      avgProfit: profit.average,
+      profitJobs: profit.jobs,
     };
-  }, [openClaims, moneyById]);
+  }, [openClaims, moneyById, profit]);
 
   const starredClaimIds = useMemo(
     () => new Set(starredUpdates.filter((u) => !u.parent_update_id).map((u) => u.claim_id)),
