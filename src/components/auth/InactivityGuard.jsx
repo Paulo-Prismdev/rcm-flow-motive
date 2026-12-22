@@ -6,11 +6,11 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-// Signs everyone out after 30 minutes with no activity, with a warning first (at 28).
+// Signs everyone out after 2 hours with no activity, with a warning first (at 1h55).
 // Activity in any open tab counts for all of them. The server drops the second sign-in
-// step at 30 minutes too (twofaManage), so closing the tab doesn't leave a session open.
-const LOGOUT_AFTER_MS = 30 * 60 * 1000;
-const WARN_AFTER_MS = 28 * 60 * 1000;
+// step at 2 hours too (twofaManage), so closing the tab doesn't leave a session open.
+const LOGOUT_AFTER_MS = 120 * 60 * 1000;
+const WARN_AFTER_MS = 115 * 60 * 1000;
 const TICK_MS = 1000;
 const WRITE_THROTTLE_MS = 5 * 1000;
 const KEY = 'last_activity_at';
